@@ -1,0 +1,204 @@
+import React, { useContext, useState } from 'react';
+import { AppProvider, AppContext } from './context/AppContext.jsx';
+import LandingPage from './pages/LandingPage.jsx';
+import AuthPortal from './pages/AuthPortal.jsx';
+import StudentPortal from './pages/StudentPortal.jsx';
+import TeacherPortal from './pages/TeacherPortal.jsx';
+import AdminPortal from './pages/AdminPortal.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
+import { Sparkles, Award, Compass, BookOpen, User, LogOut, Moon, Sun, ShieldAlert, BookOpenCheck, Flame } from 'lucide-react';
+
+function AppContent() {
+  const { theme, toggleTheme, currentUser, logout, notification } = useContext(AppContext);
+  const [currentView, setCurrentView] = useState('landing'); // 'landing', 'auth', 'dashboard', 'profile'
+  const [authMode, setAuthMode] = useState('login'); // 'login' or 'register'
+
+  const navigateTo = (view) => {
+    setCurrentView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigateTo('landing');
+  };
+
+  const renderActiveView = () => {
+    switch (currentView) {
+      case 'landing':
+        return <LandingPage navigateTo={navigateTo} setAuthMode={setAuthMode} />;
+      case 'auth':
+        return <AuthPortal navigateTo={navigateTo} authMode={authMode} setAuthMode={setAuthMode} />;
+      case 'profile':
+        return <ProfilePage navigateTo={navigateTo} />;
+      case 'dashboard':
+        if (!currentUser) return <AuthPortal navigateTo={navigateTo} authMode="login" setAuthMode={setAuthMode} />;
+        if (currentUser.role === 'admin') return <AdminPortal navigateTo={navigateTo} />;
+        if (currentUser.role === 'teacher') return <TeacherPortal navigateTo={navigateTo} />;
+        return <StudentPortal navigateTo={navigateTo} />;
+      default:
+        return <LandingPage navigateTo={navigateTo} setAuthMode={setAuthMode} />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Toast Notification */}
+      {notification && (
+        <div style={{
+          position: 'fixed',
+          top: '20px',
+          right: '20px',
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '12px 24px',
+          borderRadius: '8px',
+          background: notification.type === 'success' ? '#10b981' : notification.type === 'danger' ? '#ef4444' : notification.type === 'warning' ? '#f59e0b' : '#3b82f6',
+          color: '#ffffff',
+          boxShadow: '0 10px 25px rgba(0, 0, 0, 0.25)',
+          fontWeight: 600,
+          animation: 'float 0.3s ease-out'
+        }}>
+          {notification.message}
+        </div>
+      )}
+
+      {/* Main Header / Navigation */}
+      <header className="glass-panel" style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 50,
+        padding: '0.75rem 2rem',
+        borderRadius: 0,
+        borderTop: 'none',
+        borderLeft: 'none',
+        borderRight: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between'
+      }}>
+        <div className="logo-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => navigateTo('landing')}>
+          <BookOpen style={{ color: 'var(--primary)', width: '28px', height: '28px' }} />
+          <span style={{ fontSize: '1.4rem', fontFamily: 'var(--font-title)', fontWeight: 800, background: 'linear-gradient(135deg, var(--primary), var(--accent-purple))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            AetherLMS
+          </span>
+        </div>
+
+        {/* Global Widgets & Profile details */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+          {/* Navigation Links */}
+          <nav style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <span className="sidebar-link active" style={{ padding: '0.5rem 1rem', display: 'flex', gap: '6px', fontSize: '0.9rem' }} onClick={() => navigateTo('landing')}>
+              <Compass size={18} /> Home
+            </span>
+            {currentUser && (
+              <span className="sidebar-link active" style={{ padding: '0.5rem 1rem', display: 'flex', gap: '6px', fontSize: '0.9rem' }} onClick={() => navigateTo('dashboard')}>
+                <BookOpenCheck size={18} /> Dashboard
+              </span>
+            )}
+          </nav>
+
+          {/* Gamified stats (Student Only) */}
+          {currentUser && currentUser.role === 'student' && (
+            <div className="gamified-header" style={{ height: '36px', padding: '0 12px' }}>
+              <div className="xp-badge">
+                <Sparkles size={16} />
+                <span>Level {currentUser.level}</span>
+              </div>
+              <div className="streak-badge">
+                <Flame size={16} fill="var(--streak-color)" />
+                <span>{currentUser.streak} Day Streak</span>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', background: 'rgba(255, 255, 255, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
+                {currentUser.xp % 100}/100 XP
+              </div>
+            </div>
+          )}
+
+          {/* Theme Toggle Button */}
+          <button 
+            className="btn btn-secondary" 
+            onClick={toggleTheme} 
+            style={{ width: '40px', height: '40px', borderRadius: '50%', padding: 0 }}
+            title={`Toggle to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+          >
+            {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
+          </button>
+
+          {/* User Section dropdown */}
+          {currentUser ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div 
+                className="glass-panel" 
+                onClick={() => navigateTo('profile')}
+                style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '8px', 
+                  padding: '6px 12px', 
+                  borderRadius: '30px', 
+                  cursor: 'pointer',
+                  background: 'var(--primary-light)',
+                  borderColor: 'var(--primary)'
+                }}
+              >
+                <User size={16} style={{ color: 'var(--primary)' }} />
+                <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{currentUser.name}</span>
+                <span style={{ fontSize: '0.7rem', textTransform: 'capitalize', background: 'var(--bg-primary)', padding: '2px 6px', borderRadius: '10px', color: 'var(--text-muted)' }}>
+                  {currentUser.role}
+                </span>
+              </div>
+              <button className="btn btn-secondary" onClick={handleLogout} style={{ width: '40px', height: '40px', borderRadius: '50%', padding: 0 }} title="Logout">
+                <LogOut size={18} style={{ color: 'var(--danger)' }} />
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="btn btn-secondary" onClick={() => { setAuthMode('login'); navigateTo('auth'); }}>Login</button>
+              <button className="btn btn-primary" onClick={() => { setAuthMode('register'); navigateTo('auth'); }}>Join Portal</button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="flex-1" style={{ position: 'relative' }}>
+        {renderActiveView()}
+      </main>
+
+      {/* Global Footer */}
+      <footer className="glass-panel" style={{
+        marginTop: 'auto',
+        borderRadius: 0,
+        borderBottom: 'none',
+        borderLeft: 'none',
+        borderRight: 'none',
+        padding: '2rem',
+        textAlign: 'center',
+        background: 'var(--bg-secondary)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '0.5rem'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <BookOpen size={20} style={{ color: 'var(--primary)' }} />
+          <span style={{ fontWeight: 700, fontFamily: 'var(--font-title)' }}>AetherLMS Platform</span>
+        </div>
+        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+          © 2026 AetherLMS Inc. Built for production scalable gamified environments.
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppContent />
+    </AppProvider>
+  );
+}
