@@ -6,20 +6,20 @@ This document serves as the comprehensive system design, architecture blueprint,
 
 ## 1. System Architecture & Directory Structure
 
-To support multi-portal capabilities (Student, Teacher, Admin), background video processing, secure streaming, AI-based grading, and real-time features, the project will be structured as a monorepo for clean orchestration.
+To support multi-portal capabilities (Student, Teacher, Admin), background video processing, secure streaming, AI-based grading, email verifications, and social logins, the project is structured as a monorepo.
 
 ### Directory Layout (Monorepo)
 
 ```
 learning-management-system/
 ├── backend/
-│   ├── config/             # Database connection, AWS S3/CloudFront, Stripe, AI Config
-│   ├── controllers/        # Route controllers (Auth, Course, Progress, Quiz, AI, Payment)
+│   ├── config/             # Database connection, AWS S3/CloudFront, Stripe, Passport (OAuth), nodemailer
+│   ├── controllers/        # Route controllers (Auth, Course, Progress, Quiz, AI, Payment, EmailVerify)
 │   ├── middleware/         # Auth guards, role verification, rate limiting, error handler
-│   ├── models/             # Mongoose schemas (User, Course, Progress, Quiz, PracticeSet, Transaction)
+│   ├── models/             # Mongoose schemas (User, Course, Progress, PracticeSet, Interaction)
 │   ├── routes/             # RESTful API endpoints organized by domain
-│   ├── services/           # External service wrappers (S3 upload, CloudFront signing, OpenAI/Gemini, Stripe)
-│   ├── utils/              # Helper functions, logger, certificate generator
+│   ├── services/           # External service wrappers (S3, CloudFront, OpenAI/Gemini, Stripe, EmailService)
+│   ├── utils/              # Helper functions, logger, certificate generator, otpGenerator
 │   ├── package.json
 │   └── server.js           # Server entry point
 ├── frontend/
@@ -30,12 +30,10 @@ learning-management-system/
 │   │   ├── context/        # Auth and theme context
 │   │   ├── features/       # Redux Toolkit slices (authSlice, courseSlice, progressSlice)
 │   │   ├── hooks/          # Custom hooks (useAuth, useLocalStorage, useActiveTimer)
-│   │   ├── pages/          # Student, Teacher, and Admin portal views
-│   │   ├── services/       # RTK Query / Axios API clients
+│   │   ├── pages/          # Student, Teacher, Admin portals, AuthPortal, ProfilePage, LandingPage
 │   │   ├── App.jsx
 │   │   └── main.jsx
 │   ├── package.json
-│   ├── tailwind.config.js
 │   └── vite.config.js
 ├── README.md
 └── plan.md                 # This planning document
@@ -45,16 +43,33 @@ learning-management-system/
 
 ## 2. Updated Database Schemas (MongoDB + Mongoose)
 
-To accommodate the advanced features—including student-driven practice sets, theory grading, timestamp-based Q&A, and video milestones—here are the finalized models.
+To accommodate advanced security features—including email OTP verification, forgot password flows, purchase receipts, social OAuth logins, alongside our practice sets, video milestones, and doubt resolution boards—here are the updated collections.
 
 ### A. Users Collection (`models/User.js`)
 ```javascript
 const UserSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true, index: true },
-  passwordHash: { type: String, required: true },
+  passwordHash: { type: String }, // Optional for social login only accounts
   role: { type: String, enum: ['student', 'teacher', 'admin'], default: 'student' },
   avatarUrl: { type: String, default: '' },
+  
+  // Email verification status
+  isEmailVerified: { type: Boolean, default: false },
+  emailVerificationToken: { type: String },
+  emailVerificationExpires: { type: Date },
+
+  // Forgot password verification status
+  resetPasswordToken: { type: String },
+  resetPasswordExpires: { type: Date },
+
+  // Social OAuth credentials
+  socialProviders: {
+    googleId: { type: String, sparse: true, index: true },
+    facebookId: { type: String, sparse: true, index: true },
+    linkedinId: { type: String, sparse: true, index: true }
+  },
+
   purchasedCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   isBanned: { type: Boolean, default: false },
   payoutDetails: {
@@ -111,25 +126,6 @@ const ProgressSchema = new mongoose.Schema({
   certificateIssued: { type: Boolean, default: false },
   certificateUrl: { type: String }
 }, { timestamps: true });
-
-// Pre-save hook to calculate progress percentage dynamically
-ProgressSchema.pre('save', async function(next) {
-  const Course = mongoose.model('Course');
-  const course = await Course.findById(this.courseId);
-  if (!course) return next();
-  
-  let totalVideosCount = 0;
-  course.modules.forEach(mod => {
-    totalVideosCount += mod.videos.length;
-  });
-  
-  if (totalVideosCount > 0) {
-    this.overallProgressPercentage = Math.round((this.completedVideos.length / totalVideosCount) * 100);
-  } else {
-    this.overallProgressPercentage = 0;
-  }
-  next();
-});
 ```
 
 ### D. Practice Sets Collection (`models/PracticeSet.js`)
@@ -177,14 +173,23 @@ const InteractionSchema = new mongoose.Schema({
 ## 3. High-Fidelity Architecture Solutions
 
 ### A. Video Optimization (HLS & DRM Security)
-1. **Adaptive Bitrate Transcoding:** Use AWS Elemental MediaConvert to transcode high-resolution raw uploads into HLS. A Lambda trigger on S3 bucket uploads handles this transition automatically.
-2. **Access Control (CloudFront Signed Cookies/URLs):** Direct client requests to the CDN are signed on the backend using private keys. Signed URLs have a short time-to-live (TTL) of 30 minutes to prevent unauthorized URL sharing.
+1. **Adaptive Bitrate Transcoding:** Use AWS Elemental MediaConvert to transcode raw uploads into HLS. A Lambda trigger on S3 bucket uploads handles this transition automatically.
+2. **Access Control (CloudFront Signed Cookies/URLs):** Direct client requests to the CDN are signed on the backend using private keys. Signed URLs have a short TTL of 30 minutes to prevent unauthorized URL sharing.
 3. **Playback Token Verification:** A middleware checks if the requesting user has an active enrollment in the course before issuing CloudFront Signed URLs/Cookies.
 
 ### B. Context-Aware RAG (Retrieval-Augmented Generation) Chatbot
 1. **Transcripts & Materials Processing:** Course modules and video transcripts are chunked and embedded via Gemini/OpenAI Embedding APIs.
 2. **Vector DB Storage (Pinecone):** Chunk vectors are stored in Pinecone with metadata mapping (`courseId`, `videoId`, `timestampRange`).
 3. **Real-time Querying:** When a student queries the chatbot at timestamp `X`, the backend retrieves relevant context from Pinecone filtered by `courseId`, feeds the context + user query into Gemini/OpenAI, and stream-returns the explanation to the React sidebar.
+
+### C. Advanced Auth Operations (Mailing Verification & OAuth Sign Ins)
+1. **Email OTP Verification Flow:**
+   - **Registration:** Upon register post, backend generates a 6-digit OTP, stores it hashed in DB, and dispatches an HTML email via `nodemailer` (transmitting via SMTP like SendGrid/Amazon SES). User account is locked until verified.
+   - **Forgot Password:** A request to `/api/auth/forgot` issues a secure signed token link containing a 10-minute expiration. Checking the email link prompts password updates.
+   - **Purchase Verification:** Successful checkouts trigger automated emails summarizing course billing invoices, QR code licenses, and receipt credentials.
+2. **Social Logins integration:**
+   - **OAuth Strategy:** Backend implements `passport-google-oauth20`, `passport-facebook`, and `passport-linkedin-oauth2` callback triggers.
+   - **Frontend Clicks:** Displays Google, Facebook, and LinkedIn buttons. Selecting an option redirects the browser to social OAuth pages, which authenticate user details, redirect them back to backend routers, generate JWT tokens, and store session contexts.
 
 ---
 
@@ -196,9 +201,9 @@ gantt
     dateFormat  YYYY-MM-DD
     section Phase 1: Core Foundations
     Repo & Environment Setup             :active, p1_1, 2026-07-11, 2d
-    Auth System (JWT, Cookies, Roles)    :p1_2, after p1_1, 3d
+    Social Login & OTP Email Verification:p1_2, after p1_1, 3d
     S3 Course Upload Studio              :p1_3, after p1_2, 4d
-    Payment Gateway (Stripe/Razorpay)    :p1_4, after p1_3, 3d
+    Payment & Email Invoice Receipts     :p1_4, after p1_3, 3d
     section Phase 2: Testing Engine
     Custom Practice Set Builder          :p2_1, after p1_4, 4d
     Auto-grading & Interactive Quizzes   :p2_2, after p2_1, 3d
@@ -209,9 +214,10 @@ gantt
     Automated QR Code Certificates       :p3_4, after p3_3, 2d
 ```
 
-### Phase 1: Core Foundations
-* **Authentication:** Implement access tokens inside `httpOnly` secure cookies. Implement role-based route middleware (`requireRole(['teacher', 'admin'])`).
-* **Content Upload:** Integrate the `aws-sdk` S3 clients on the Node backend. Teachers upload videos directly through presigned S3 URLs to limit server load.
+### Phase 1: Core Foundations (Current Status)
+* **Frontend Prototype:** Complete. Single Page Application (React, local context state storage database, unified styling theme for Light/Dark mode, profile billing, student analytics bars) is constructed and running on port 3000/3001.
+* **Authentication Security:** Implementing access tokens inside `httpOnly` secure cookies. Role-based routes (`requireRole(['teacher', 'admin'])`). Implementing Passport OAuth logins (Google, FB, LinkedIn) and Nodemailer SMTP OTP dispatchers.
+* **Content Upload:** Integrate S3 presigned URLs for video assets.
 * **Storefront:** Browse courses, view details, checkout with Stripe checkout sessions.
 
 ### Phase 2: Testing Engine
@@ -219,7 +225,7 @@ gantt
 * **Dashboard:** Visual charts displaying quiz performance history and areas needing spaced repetition.
 
 ### Phase 3: AI & Advanced features
-* **RAG Integration:** Setup ingestion scripts to embed transcripts and documents into Pinecone index.
+* **RAG Integration:** Ingest transcript vector embeddings into Pinecone or MongoDB Vector Search index.
 * **AI Quiz Gen:** Automatically parse a video's transcript/text resources using Gemini API to create a 10-question MCQ set.
-* **Video Milestones:** Build a custom React video player on top of Video.js that triggers modals at defined timestamps.
+* **Video Milestones:** Custom React video player on top of Video.js that triggers modals at defined timestamps.
 * **Certificates:** Generate verified PDFs using `pdfkit` and attach dynamic QR codes for third-party verification.
