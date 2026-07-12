@@ -1,0 +1,26 @@
+const moduleSchema = new mongoose.Schema({
+
+    title:{
+        type:String,
+        required:true
+    },
+
+    order:Number,
+
+    courseId:{
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"Course"
+    },
+
+    lessons:[
+        {
+            type:mongoose.Schema.Types.ObjectId,
+            ref:"Lesson"
+        }
+    ]
+
+},{
+    timestamps:true
+})
+
+export default mongoose.model("Module",moduleSchema)
