@@ -4,19 +4,22 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
   LineChart, Line, AreaChart, Area, Legend 
 } from 'recharts';
-import { Plus, Trash2, CheckCircle2, AlertCircle, FileText, Send, MessageCircle, BarChart3, HelpCircle, DollarSign, Users, Award, Play } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, AlertCircle, FileText, Send, MessageCircle, BarChart3, HelpCircle, DollarSign, Users, Award, Play, ChevronRight } from 'lucide-react';
 
 export default function TeacherPortal() {
   const { currentUser, courses, createCourse, updateCourse, interactions, addReplyToInteraction } = useContext(AppContext);
-  const [activeTab, setActiveTab] = useState('analytics'); // 'analytics', 'creator', 'doubts'
+  const [activeTab, setActiveTab] = useState('analytics');
 
   // Form states for creator studio
+  const [creatorStep, setCreatorStep] = useState(1);
+  const [activeCourseId, setActiveCourseId] = useState(null);
   const [courseTitle, setCourseTitle] = useState('');
   const [courseDesc, setCourseDesc] = useState('');
   const [coursePrice, setCoursePrice] = useState('');
   const [courseCategory, setCourseCategory] = useState('Development');
   const [courseDiff, setCourseDiff] = useState('Intermediate');
   const [courseThumb, setCourseThumb] = useState('');
+  const [courseTags, setCourseTags] = useState('');
   
   const [modules, setModules] = useState([
     {
@@ -25,6 +28,7 @@ export default function TeacherPortal() {
       videos: [
         {
           id: 'vid-new-1-1',
+          type: 'video',
           title: 'Lesson 1.1 Overview',
           videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
           duration: 300,
@@ -67,39 +71,64 @@ export default function TeacherPortal() {
     ]);
   };
 
-  const handleAddVideo = (modId) => {
+  const handleRemoveModule = (modId) => {
+    setModules(prev => prev.filter(m => m.id !== modId));
+  };
+
+  const handleAddLesson = (modId, type) => {
     setModules(prev => prev.map(m => {
       if (m.id === modId) {
+        let newLesson = {
+          id: `les-new-${Date.now()}`,
+          type,
+          title: `New ${type.charAt(0).toUpperCase() + type.slice(1)} Item`
+        };
+
+        if (type === 'video') {
+          newLesson.videoUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+          newLesson.duration = 300;
+          newLesson.resources = [];
+          newLesson.milestones = [];
+        } else if (type === 'document') {
+          newLesson.content = 'Write note documentation text content here... Supports markdown layout.';
+          newLesson.fileUrl = '';
+        } else if (type === 'quiz') {
+          newLesson.questions = [
+            {
+              questionText: 'What is your primary question here?',
+              options: ['Option A', 'Option B', 'Option C', 'Option D'],
+              correctAnswer: 'Option A'
+            }
+          ];
+        }
+
         return {
           ...m,
-          videos: [
-            ...m.videos,
-            {
-              id: `vid-new-${Date.now()}`,
-              title: `New Lesson ${m.videos.length + 1}`,
-              videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-              duration: 250,
-              resources: [],
-              milestones: []
-            }
-          ]
+          videos: [...m.videos, newLesson]
         };
       }
       return m;
     }));
   };
 
-  const handleVideoChange = (modId, vidId, field, value) => {
+  const handleLessonChange = (modId, lessonId, field, value) => {
     setModules(prev => prev.map(m => {
       if (m.id === modId) {
         return {
           ...m,
-          videos: m.videos.map(v => {
-            if (v.id === vidId) {
-              return { ...v, [field]: value };
-            }
-            return v;
-          })
+          videos: m.videos.map(v => v.id === lessonId ? { ...v, [field]: value } : v)
+        };
+      }
+      return m;
+    }));
+  };
+
+  const handleRemoveLesson = (modId, lessonId) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.filter(v => v.id !== lessonId)
         };
       }
       return m;
@@ -144,7 +173,7 @@ export default function TeacherPortal() {
             if (v.id === vidId) {
               return {
                 ...v,
-                milestones: v.milestones.map(ms => {
+                milestones: (v.milestones || []).map(ms => {
                   if (ms.id === msId) {
                     if (index !== null) {
                       const updatedOpts = [...ms.options];
@@ -165,26 +194,137 @@ export default function TeacherPortal() {
     }));
   };
 
+  const handleRemoveMilestone = (modId, vidId, msId) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.map(v => {
+            if (v.id === vidId) {
+              return {
+                ...v,
+                milestones: (v.milestones || []).filter(ms => ms.id !== msId)
+              };
+            }
+            return v;
+          })
+        };
+      }
+      return m;
+    }));
+  };
+
+  const handleAddQuizQuestion = (modId, quizId) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.map(v => {
+            if (v.id === quizId) {
+              return {
+                ...v,
+                questions: [
+                  ...(v.questions || []),
+                  {
+                    questionText: 'New Multiple Choice Question',
+                    options: ['Opt A', 'Opt B', 'Opt C', 'Opt D'],
+                    correctAnswer: 'Opt A'
+                  }
+                ]
+              };
+            }
+            return v;
+          })
+        };
+      }
+      return m;
+    }));
+  };
+
+  const handleQuizQuestionChange = (modId, quizId, qIdx, field, value) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.map(v => {
+            if (v.id === quizId) {
+              const updatedQuestions = [...(v.questions || [])];
+              updatedQuestions[qIdx] = {
+                ...updatedQuestions[qIdx],
+                [field]: value
+              };
+              return { ...v, questions: updatedQuestions };
+            }
+            return v;
+          })
+        };
+      }
+      return m;
+    }));
+  };
+
+  const handleQuizOptionChange = (modId, quizId, qIdx, optIdx, value) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.map(v => {
+            if (v.id === quizId) {
+              const updatedQuestions = [...(v.questions || [])];
+              const updatedOptions = [...updatedQuestions[qIdx].options];
+              updatedOptions[optIdx] = value;
+              updatedQuestions[qIdx] = {
+                ...updatedQuestions[qIdx],
+                options: updatedOptions
+              };
+              return { ...v, questions: updatedQuestions };
+            }
+            return v;
+          })
+        };
+      }
+      return m;
+    }));
+  };
+
+  const handleRemoveQuizQuestion = (modId, quizId, qIdx) => {
+    setModules(prev => prev.map(m => {
+      if (m.id === modId) {
+        return {
+          ...m,
+          videos: m.videos.map(v => {
+            if (v.id === quizId) {
+              return {
+                ...v,
+                questions: (v.questions || []).filter((_, idx) => idx !== qIdx)
+              };
+            }
+            return v;
+          })
+        };
+      }
+      return m;
+    }));
+  };
+
   const handleModuleTitleChange = (modId, val) => {
     setModules(prev => prev.map(m => m.id === modId ? { ...m, title: val } : m));
   };
 
   const handleCreateSubmit = (e) => {
-    e.preventDefault();
-    createCourse({
-      title: courseTitle,
-      description: courseDesc,
-      price: coursePrice,
-      category: courseCategory,
-      difficulty: courseDiff,
-      thumbnailUrl: courseThumb,
-      modules
-    });
+    if (e) e.preventDefault();
+    if (activeCourseId) {
+      updateCourse(activeCourseId, { modules });
+    }
     
     // reset form
     setCourseTitle('');
     setCourseDesc('');
     setCoursePrice('');
+    setCourseTags('');
+    setCourseThumb('');
+    setActiveCourseId(null);
+    setCreatorStep(1);
     setModules([
       {
         id: 'mod-new-1',
@@ -192,6 +332,7 @@ export default function TeacherPortal() {
         videos: [
           {
             id: 'vid-new-1-1',
+            type: 'video',
             title: 'Lesson 1.1 Overview',
             videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
             duration: 300,
@@ -338,16 +479,36 @@ export default function TeacherPortal() {
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{course.category} • {course.difficulty}</span>
                       </div>
                     </div>
-                    <div>
-                      {course.isApproved ? (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: 'var(--secondary)', fontWeight: 600 }}>
-                          <CheckCircle2 size={16} /> Live
-                        </span>
-                      ) : (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: 'var(--warning)', fontWeight: 600 }}>
-                          <AlertCircle size={16} /> Moderation Pending
-                        </span>
-                      )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                      <div>
+                        {course.isApproved ? (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: 'var(--secondary)', fontWeight: 600 }}>
+                            <CheckCircle2 size={16} /> Live
+                          </span>
+                        ) : (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: 'var(--warning)', fontWeight: 600 }}>
+                            <AlertCircle size={16} /> Moderation Pending
+                          </span>
+                        )}
+                      </div>
+                      <button 
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setCourseTitle(course.title);
+                          setCourseDesc(course.description);
+                          setCoursePrice(course.price.toString());
+                          setCourseCategory(course.category);
+                          setCourseDiff(course.difficulty);
+                          setCourseThumb(course.thumbnailUrl);
+                          setCourseTags((course.tags || []).join(', '));
+                          setModules(course.modules || []);
+                          setActiveCourseId(course.id);
+                          setCreatorStep(2);
+                          setActiveTab('creator');
+                        }}
+                      >
+                        Add/Edit Syllabus
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -359,15 +520,22 @@ export default function TeacherPortal() {
         {/* VIEW 2: COURSE CREATOR STUDIO */}
         {activeTab === 'creator' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            <div>
-              <h2 style={{ fontSize: '2rem', fontFamily: 'var(--font-title)' }}>Course Creator Studio</h2>
-              <p style={{ color: 'var(--text-muted)' }}>Build modules, upload lessons, and configure adaptive video milestones.</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ fontSize: '2rem', fontFamily: 'var(--font-title)' }}>Course Creator Studio</h2>
+                <p style={{ color: 'var(--text-muted)' }}>Build modules, upload lessons, and configure adaptive milestones.</p>
+              </div>
+              <div className="glass-panel" style={{ display: 'flex', gap: '8px', padding: '6px 12px', fontSize: '0.85rem' }}>
+                <span style={{ fontWeight: creatorStep === 1 ? 800 : 400, color: creatorStep === 1 ? 'var(--primary)' : 'var(--text-muted)' }}>1. Course Details</span>
+                <ChevronRight size={16} />
+                <span style={{ fontWeight: creatorStep === 2 ? 800 : 400, color: creatorStep === 2 ? 'var(--primary)' : 'var(--text-muted)' }}>2. Syllabus & Modules</span>
+              </div>
             </div>
 
-            <form onSubmit={handleCreateSubmit} style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr', gap: '2rem' }}>
-              {/* Left Column: Core Meta details */}
-              <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', height: 'fit-content' }}>
-                <h3>Course Details</h3>
+            {creatorStep === 1 ? (
+              /* PAGE 1: COURSE META INFO */
+              <div className="glass-panel" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', maxWidth: '700px', margin: '0 auto', width: '100%' }}>
+                <h3>Course Information (Page 1)</h3>
                 
                 <div className="form-group">
                   <label className="form-label">Course Title</label>
@@ -394,13 +562,19 @@ export default function TeacherPortal() {
                   </div>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Difficulty Level</label>
-                  <select className="form-control" value={courseDiff} onChange={(e) => setCourseDiff(e.target.value)}>
-                    <option value="Beginner">Beginner</option>
-                    <option value="Intermediate">Intermediate</option>
-                    <option value="Advanced">Advanced</option>
-                  </select>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div className="form-group">
+                    <label className="form-label">Difficulty Level</label>
+                    <select className="form-control" value={courseDiff} onChange={(e) => setCourseDiff(e.target.value)}>
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Advanced">Advanced</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Tags (comma separated)</label>
+                    <input type="text" className="form-control" placeholder="nextjs, react, frontend" value={courseTags} onChange={(e) => setCourseTags(e.target.value)} />
+                  </div>
                 </div>
 
                 <div className="form-group">
@@ -408,127 +582,299 @@ export default function TeacherPortal() {
                   <input type="text" className="form-control" placeholder="https://images.unsplash.com..." value={courseThumb} onChange={(e) => setCourseThumb(e.target.value)} />
                 </div>
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }}>
-                  Submit Course for Moderation
+                <button 
+                  type="button" 
+                  className="btn btn-primary" 
+                  style={{ width: '100%', marginTop: '1rem' }} 
+                  onClick={() => {
+                    if (!courseTitle || !courseDesc || !coursePrice) {
+                      alert('Please fill out Course Title, Description and Price.');
+                      return;
+                    }
+                    if (!activeCourseId) {
+                      const newC = createCourse({
+                        title: courseTitle,
+                        description: courseDesc,
+                        price: coursePrice,
+                        category: courseCategory,
+                        difficulty: courseDiff,
+                        thumbnailUrl: courseThumb,
+                        tags: courseTags.split(',').map(t => t.trim()).filter(Boolean),
+                        modules: []
+                      });
+                      if (newC) {
+                        setActiveCourseId(newC.id);
+                        setModules([]);
+                      }
+                    } else {
+                      updateCourse(activeCourseId, {
+                        title: courseTitle,
+                        description: courseDesc,
+                        price: parseFloat(coursePrice) || 0,
+                        category: courseCategory,
+                        difficulty: courseDiff,
+                        thumbnailUrl: courseThumb,
+                        tags: courseTags.split(',').map(t => t.trim()).filter(Boolean)
+                      });
+                    }
+                    setCreatorStep(2);
+                  }}
+                >
+                  Next: Build Syllabus & Modules
                 </button>
               </div>
-
-              {/* Right Column: Module outline creator */}
-              <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            ) : (
+              /* PAGE 2: MODULES & CONTENT UPLOADS */
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3>Section & Video Modules</h3>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddModule}>
-                    <Plus size={16} /> Add Module Section
+                  <button type="button" className="btn btn-secondary" onClick={() => setCreatorStep(1)}>
+                    Back to Course Details
+                  </button>
+                  <button type="button" className="btn btn-primary btn-xp" onClick={handleCreateSubmit}>
+                    Submit Course for Moderation <CheckCircle2 size={16} />
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                  {modules.map((mod, modIdx) => (
-                    <div key={mod.id} className="glass-panel" style={{ padding: '1.25rem', background: 'var(--bg-secondary)' }}>
-                      <div className="form-group" style={{ marginBottom: '1rem' }}>
-                        <input 
-                          type="text" 
-                          className="form-control" 
-                          style={{ fontWeight: 600, fontSize: '1rem' }} 
-                          value={mod.title}
-                          onChange={(e) => handleModuleTitleChange(mod.id, e.target.value)}
-                        />
-                      </div>
+                <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h3>Syllabus: Sections & Lessons</h3>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddModule}>
+                      <Plus size={16} /> Add Module Section
+                    </button>
+                  </div>
 
-                      {/* Video items list */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                        {mod.videos.map((vid, vidIdx) => (
-                          <div key={vid.id} className="glass-panel" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem' }}>
-                              <input 
-                                type="text" 
-                                className="form-control" 
-                                style={{ fontSize: '0.9rem' }} 
-                                placeholder="Video Name"
-                                value={vid.title}
-                                onChange={(e) => handleVideoChange(mod.id, vid.id, 'title', e.target.value)}
-                              />
-                              <input 
-                                type="number" 
-                                className="form-control" 
-                                style={{ fontSize: '0.9rem' }} 
-                                placeholder="Duration (sec)"
-                                value={vid.duration}
-                                onChange={(e) => handleVideoChange(mod.id, vid.id, 'duration', parseInt(e.target.value) || 0)}
-                              />
-                            </div>
-                            <input 
-                              type="text" 
-                              className="form-control" 
-                              style={{ fontSize: '0.85rem' }} 
-                              placeholder="Video playback link (e.g. S3 link)"
-                              value={vid.videoUrl}
-                              onChange={(e) => handleVideoChange(mod.id, vid.id, 'videoUrl', e.target.value)}
-                            />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                    {modules.map((mod, modIdx) => (
+                      <div key={mod.id} className="glass-panel" style={{ padding: '1.5rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1.5rem' }}>
+                          <input 
+                            type="text" 
+                            className="form-control" 
+                            style={{ fontWeight: 600, fontSize: '1.1rem', flex: 1 }} 
+                            value={mod.title}
+                            onChange={(e) => handleModuleTitleChange(mod.id, e.target.value)}
+                          />
+                          <button type="button" className="btn btn-secondary" style={{ padding: '8px 12px', border: '1px solid var(--danger)', color: 'var(--danger)' }} onClick={() => handleRemoveModule(mod.id)}>
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
 
-                            {/* Milestone customizer */}
-                            <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: '0.75rem', marginTop: '0.5rem' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)' }}>Video Milestones (Auto Quiz Pause)</span>
-                                <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '2px 8px', fontSize: '0.75rem' }} onClick={() => handleAddMilestone(mod.id, vid.id)}>
-                                  + Milestone
+                        {/* Lesson Items list */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', marginBottom: '1.5rem' }}>
+                          {mod.videos.map((vid, vidIdx) => (
+                            <div key={vid.id} className="glass-panel" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', background: 'var(--bg-card)', borderLeft: vid.type === 'video' ? '4px solid var(--primary)' : vid.type === 'document' ? '4px solid var(--secondary)' : '4px solid var(--accent-purple)' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: vid.type === 'video' ? 'var(--primary)' : vid.type === 'document' ? 'var(--secondary)' : 'var(--accent-purple)' }}>
+                                  {vid.type || 'video'}
+                                </span>
+                                <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '4px', border: 'none', color: 'var(--danger)' }} onClick={() => handleRemoveLesson(mod.id, vid.id)}>
+                                  <Trash2 size={14} />
                                 </button>
                               </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                {vid.milestones?.map((ms) => (
-                                  <div key={ms.id} className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 3fr', gap: '1rem' }}>
-                                      <input 
-                                        type="number" 
-                                        className="form-control" 
-                                        placeholder="Time (sec)" 
-                                        value={ms.timestamp}
-                                        onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'timestamp', parseInt(e.target.value) || 0)}
-                                      />
+
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.8rem' }}>Item Title</label>
+                                <input 
+                                  type="text" 
+                                  className="form-control" 
+                                  style={{ fontSize: '0.9rem' }} 
+                                  placeholder="Enter lesson title..."
+                                  value={vid.title}
+                                  onChange={(e) => handleLessonChange(mod.id, vid.id, 'title', e.target.value)}
+                                />
+                              </div>
+
+                              {/* Rendering fields based on Type */}
+                              {vid.type === 'video' && (
+                                <>
+                                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem' }}>
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                      <label className="form-label" style={{ fontSize: '0.8rem' }}>Video URL (MP4/HLS)</label>
                                       <input 
                                         type="text" 
                                         className="form-control" 
-                                        placeholder="Milestone Question Text" 
-                                        value={ms.question}
-                                        onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'question', e.target.value)}
+                                        style={{ fontSize: '0.9rem' }} 
+                                        placeholder="e.g., https://.../video.mp4"
+                                        value={vid.videoUrl}
+                                        onChange={(e) => handleLessonChange(mod.id, vid.id, 'videoUrl', e.target.value)}
                                       />
                                     </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '6px' }}>
-                                      {ms.options.map((opt, oIdx) => (
-                                        <input 
-                                          key={oIdx}
-                                          type="text" 
-                                          className="form-control" 
-                                          placeholder={`Opt ${oIdx + 1}`} 
-                                          value={opt}
-                                          onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, '', e.target.value, oIdx)}
-                                        />
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                      <label className="form-label" style={{ fontSize: '0.8rem' }}>Duration (sec)</label>
+                                      <input 
+                                        type="number" 
+                                        className="form-control" 
+                                        style={{ fontSize: '0.9rem' }} 
+                                        placeholder="300"
+                                        value={vid.duration}
+                                        onChange={(e) => handleLessonChange(mod.id, vid.id, 'duration', parseInt(e.target.value) || 0)}
+                                      />
+                                    </div>
+                                  </div>
+
+                                  {/* Milestones for Video */}
+                                  <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: '0.75rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)' }}>Video Milestones (Auto-Quiz Overlay)</span>
+                                      <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '2px 8px', fontSize: '0.75rem' }} onClick={() => handleAddMilestone(mod.id, vid.id)}>
+                                        + Add Milestone
+                                      </button>
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                      {vid.milestones?.map((ms) => (
+                                        <div key={ms.id} className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'var(--bg-primary)' }}>
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Milestone settings</span>
+                                            <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '2px', border: 'none', color: 'var(--danger)' }} onClick={() => handleRemoveMilestone(mod.id, vid.id, ms.id)}>
+                                              <Trash2 size={12} />
+                                            </button>
+                                          </div>
+                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 3fr', gap: '1rem' }}>
+                                            <input 
+                                              type="number" 
+                                              className="form-control" 
+                                              style={{ fontSize: '0.85rem' }}
+                                              placeholder="Time (sec)" 
+                                              value={ms.timestamp}
+                                              onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'timestamp', parseInt(e.target.value) || 0)}
+                                            />
+                                            <input 
+                                              type="text" 
+                                              className="form-control" 
+                                              style={{ fontSize: '0.85rem' }}
+                                              placeholder="Milestone Question Text" 
+                                              value={ms.question}
+                                              onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'question', e.target.value)}
+                                            />
+                                          </div>
+                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '6px' }}>
+                                            {ms.options.map((opt, oIdx) => (
+                                              <input 
+                                                key={oIdx}
+                                                type="text" 
+                                                className="form-control" 
+                                                style={{ fontSize: '0.8rem', padding: '4px 8px' }}
+                                                placeholder={`Opt ${oIdx + 1}`} 
+                                                value={opt}
+                                                onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, '', e.target.value, oIdx)}
+                                              />
+                                            ))}
+                                          </div>
+                                          <input 
+                                            type="text" 
+                                            className="form-control" 
+                                            style={{ fontSize: '0.85rem' }}
+                                            placeholder="Correct Answer Option" 
+                                            value={ms.correctAnswer}
+                                            onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'correctAnswer', e.target.value)}
+                                          />
+                                        </div>
                                       ))}
                                     </div>
+                                  </div>
+                                </>
+                              )}
+
+                              {vid.type === 'document' && (
+                                <>
+                                  <div className="form-group" style={{ marginBottom: 0 }}>
+                                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Documentation Content (Text / Notes / Markdown)</label>
+                                    <textarea 
+                                      className="form-control" 
+                                      rows={5} 
+                                      placeholder="Write out technical notes, guides, or markdown-style descriptions..."
+                                      value={vid.content || ''}
+                                      onChange={(e) => handleLessonChange(mod.id, vid.id, 'content', e.target.value)}
+                                    />
+                                  </div>
+                                  <div className="form-group" style={{ marginBottom: 0 }}>
+                                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Downloadable File / PDF URL (Optional)</label>
                                     <input 
                                       type="text" 
                                       className="form-control" 
-                                      placeholder="Correct Answer" 
-                                      value={ms.correctAnswer}
-                                      onChange={(e) => handleMilestoneChange(mod.id, vid.id, ms.id, 'correctAnswer', e.target.value)}
+                                      placeholder="e.g. https://.../handout.pdf"
+                                      value={vid.fileUrl || ''}
+                                      onChange={(e) => handleLessonChange(mod.id, vid.id, 'fileUrl', e.target.value)}
                                     />
                                   </div>
-                                ))}
-                              </div>
+                                </>
+                              )}
+
+                              {vid.type === 'quiz' && (
+                                <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: '0.75rem' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-purple)' }}>Quiz Questions (Multiple Choice)</span>
+                                    <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '2px 8px', fontSize: '0.75rem' }} onClick={() => handleAddQuizQuestion(mod.id, vid.id)}>
+                                      + Add Question
+                                    </button>
+                                  </div>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    {(vid.questions || []).map((q, qIdx) => (
+                                      <div key={qIdx} className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'var(--bg-primary)' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                          <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Question {qIdx + 1}</span>
+                                          <button type="button" className="btn btn-secondary btn-sm" style={{ padding: '2px', border: 'none', color: 'var(--danger)' }} onClick={() => handleRemoveQuizQuestion(mod.id, vid.id, qIdx)}>
+                                            <Trash2 size={12} />
+                                          </button>
+                                        </div>
+                                        <input 
+                                          type="text" 
+                                          className="form-control" 
+                                          style={{ fontSize: '0.85rem' }}
+                                          placeholder="Question text..."
+                                          value={q.questionText}
+                                          onChange={(e) => handleQuizQuestionChange(mod.id, vid.id, qIdx, 'questionText', e.target.value)}
+                                        />
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                                          {q.options.map((opt, oIdx) => (
+                                            <input 
+                                              key={oIdx}
+                                              type="text" 
+                                              className="form-control" 
+                                              style={{ fontSize: '0.8rem', padding: '4px 8px' }}
+                                              placeholder={`Option ${oIdx + 1}`}
+                                              value={opt}
+                                              onChange={(e) => handleQuizOptionChange(mod.id, vid.id, qIdx, oIdx, e.target.value)}
+                                            />
+                                          ))}
+                                        </div>
+                                        <input 
+                                          type="text" 
+                                          className="form-control" 
+                                          style={{ fontSize: '0.85rem' }}
+                                          placeholder="Correct Answer Text (Must match one option exactly)"
+                                          value={q.correctAnswer}
+                                          onChange={(e) => handleQuizQuestionChange(mod.id, vid.id, qIdx, 'correctAnswer', e.target.value)}
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
                             </div>
+                          ))}
+                        </div>
 
-                          </div>
-                        ))}
-                        <button type="button" className="btn btn-secondary btn-sm" style={{ width: 'fit-content' }} onClick={() => handleAddVideo(mod.id)}>
-                          + Add Lecture Video
-                        </button>
+                        {/* Add item dropdown button options */}
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>+ Add Content:</span>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleAddLesson(mod.id, 'video')}>
+                            <Play size={12} /> Video Lecture
+                          </button>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleAddLesson(mod.id, 'document')}>
+                            <FileText size={12} /> Document Guide
+                          </button>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleAddLesson(mod.id, 'quiz')}>
+                            <HelpCircle size={12} /> MC Quiz
+                          </button>
+                        </div>
                       </div>
-
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
-            </form>
+            )}
           </div>
         )}
 

@@ -8,6 +8,95 @@ import AdminPortal from './pages/AdminPortal.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import { Sparkles, Award, Compass, BookOpen, User, LogOut, Moon, Sun, ShieldAlert, BookOpenCheck, Flame } from 'lucide-react';
 
+
+// Calendar widget for popover in the top header
+const CalendarPopoverWidget = ({ streak }) => {
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+  
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  
+  const firstDayIndex = new Date(year, month, 1).getDay();
+  const totalDays = new Date(year, month + 1, 0).getDate();
+  
+  const daysArray = [];
+  for (let i = 0; i < firstDayIndex; i++) {
+    daysArray.push(null);
+  }
+  for (let i = 1; i <= totalDays; i++) {
+    daysArray.push(i);
+  }
+  
+  const date = new Date();
+  const today = date.getDate();
+  const isCurrentMonth = date.getFullYear() === year && date.getMonth() === month;
+  
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+        <button 
+          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.85rem', padding: '2px 6px' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setCurrentDate(new Date(year, month - 1, 1));
+          }}
+        >
+          ◀
+        </button>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-main)', fontWeight: 'bold' }}>
+          {monthNames[month]} {year}
+        </span>
+        <button 
+          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.85rem', padding: '2px 6px' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setCurrentDate(new Date(year, month + 1, 1));
+          }}
+        >
+          ▶
+        </button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', textAlign: 'center', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+        <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', textAlign: 'center' }}>
+        {daysArray.map((day, idx) => {
+          if (day === null) {
+            return <div key={`empty-hdr-${idx}`} />;
+          }
+          
+          const isToday = isCurrentMonth && day === today;
+          const isCheckedIn = isCurrentMonth && (day <= today && day > today - streak);
+          
+          return (
+            <div 
+              key={`day-hdr-${day}`} 
+              style={{
+                height: '24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: '50%',
+                fontSize: '0.75rem',
+                fontWeight: isToday || isCheckedIn ? 700 : 400,
+                background: isCheckedIn ? 'var(--secondary)' : isToday ? 'var(--primary-light)' : 'transparent',
+                color: isCheckedIn ? '#ffffff' : isToday ? 'var(--primary)' : 'var(--text-main)',
+                border: isToday ? '1px solid var(--primary)' : 'none',
+              }}
+            >
+              {day}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 function AppContent() {
   const { theme, toggleTheme, currentUser, logout, notification } = useContext(AppContext);
   const [currentView, setCurrentView] = useState('landing'); // 'landing', 'auth', 'dashboard', 'profile'
@@ -89,16 +178,18 @@ function AppContent() {
         {/* Global Widgets & Profile details */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
           {/* Navigation Links */}
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <span className="sidebar-link active" style={{ padding: '0.5rem 1rem', display: 'flex', gap: '6px', fontSize: '0.9rem' }} onClick={() => navigateTo('landing')}>
-              <Compass size={18} /> Home
-            </span>
-            {currentUser && (
+          {currentUser && (
+            <nav style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              {currentView !== 'landing' && (
+                <span className="sidebar-link" style={{ padding: '0.5rem 1rem', display: 'flex', gap: '6px', fontSize: '0.9rem' }} onClick={() => navigateTo('landing')}>
+                  <Compass size={18} /> Home
+                </span>
+              )}
               <span className="sidebar-link active" style={{ padding: '0.5rem 1rem', display: 'flex', gap: '6px', fontSize: '0.9rem' }} onClick={() => navigateTo('dashboard')}>
                 <BookOpenCheck size={18} /> Dashboard
               </span>
-            )}
-          </nav>
+            </nav>
+          )}
 
           {/* Gamified stats (Student Only) */}
           {currentUser && currentUser.role === 'student' && (
@@ -113,6 +204,9 @@ function AppContent() {
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', background: 'rgba(255, 255, 255, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
                 {currentUser.xp % 100}/100 XP
+              </div>
+              <div className="calendar-popover">
+                <CalendarPopoverWidget streak={currentUser.streak} />
               </div>
             </div>
           )}

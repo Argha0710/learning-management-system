@@ -183,7 +183,7 @@ const INITIAL_INTERACTIONS = [
 export const AppProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
   const [users, setUsers] = useState(() => JSON.parse(localStorage.getItem('lms_users')) || INITIAL_USERS);
-  const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('lms_current_user')) || INITIAL_USERS[0]);
+  const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('lms_current_user')) || null);
   const [courses, setCourses] = useState(() => JSON.parse(localStorage.getItem('lms_courses')) || INITIAL_COURSES);
   const [practiceSets, setPracticeSets] = useState(() => JSON.parse(localStorage.getItem('lms_practice_sets')) || INITIAL_PRACTICE_SETS);
   const [interactions, setInteractions] = useState(() => JSON.parse(localStorage.getItem('lms_interactions')) || INITIAL_INTERACTIONS);
@@ -652,9 +652,9 @@ export const AppProvider = ({ children }) => {
   };
 
   const createCourse = (courseData) => {
-    if (!currentUser) return;
+    if (!currentUser) return null;
     const newCourse = {
-      id: `course-${Date.now()}`,
+      id: courseData.id || `course-${Date.now()}`,
       title: courseData.title,
       description: courseData.description,
       price: parseFloat(courseData.price) || 0,
@@ -668,6 +668,7 @@ export const AppProvider = ({ children }) => {
     };
     setCourses(prev => [...prev, newCourse]);
     showNotification('Course submitted and sent to Content Moderation Queue.', 'success');
+    return newCourse;
   };
 
   const updateCourse = (courseId, updatedFields) => {
@@ -694,6 +695,96 @@ export const AppProvider = ({ children }) => {
       return u;
     }));
   };
+
+  // Resilient backend API integration helpers
+  const fetchAllCourses = async () => {
+    try {
+      const res = await fetch('/api/courses');
+      if (res.ok) {
+        const data = await res.json();
+        setCourses(data);
+        return data;
+      }
+    } catch (e) {
+      console.warn('API: fetchAllCourses failed, using mock data.', e);
+    }
+    return courses;
+  };
+
+  const fetchCourseById = async (courseId) => {
+    try {
+      const res = await fetch(`/api/courses/${courseId}`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn(`API: fetchCourseById for ${courseId} failed, using mock data.`, e);
+    }
+    return courses.find(c => c.id === courseId);
+  };
+
+  const fetchMyCourses = async () => {
+    try {
+      const res = await fetch('/api/courses/my-courses');
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn('API: fetchMyCourses failed, using mock data.', e);
+    }
+    return courses.filter(c => currentUser?.purchasedCourses?.includes(c.id));
+  };
+
+  const fetchMyCourseDetails = async (courseId) => {
+    try {
+      const res = await fetch(`/api/courses/my-courses/${courseId}`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn(`API: fetchMyCourseDetails for ${courseId} failed, using mock data.`, e);
+    }
+    return courses.find(c => c.id === courseId);
+  };
+
+  const fetchModuleLessons = async (moduleId) => {
+    try {
+      const res = await fetch(`/api/courses/modules/${moduleId}`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn(`API: fetchModuleLessons for ${moduleId} failed, filtering mock data.`, e);
+    }
+    for (const course of courses) {
+      const mod = course.modules?.find(m => m.id === moduleId);
+      if (mod) return mod.videos || [];
+    }
+    return [];
+  };
+
+  const fetchLessonDetails = async (lessonId) => {
+    try {
+      const res = await fetch(`/api/courses/lesson/${lessonId}`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn(`API: fetchLessonDetails for ${lessonId} failed, using mock data.`, e);
+    }
+    for (const course of courses) {
+      for (const mod of (course.modules || [])) {
+        const video = mod.videos?.find(v => v.id === lessonId);
+        if (video) return video;
+      }
+    }
+    return null;
+  };
+
+  // Run initial API fetch attempt
+  useEffect(() => {
+    fetchAllCourses();
+  }, []);
 
   return (
     <AppContext.Provider
@@ -724,7 +815,13 @@ export const AppProvider = ({ children }) => {
         updateCourse,
         moderatorApproveCourse,
         adminBanUser,
-        showNotification
+        showNotification,
+        fetchAllCourses,
+        fetchCourseById,
+        fetchMyCourses,
+        fetchMyCourseDetails,
+        fetchModuleLessons,
+        fetchLessonDetails
       }}
     >
       {children}
