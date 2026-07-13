@@ -39,4 +39,4 @@ const enrollmentSchema = new mongoose.Schema({
 },{timestamps:true})
 
 
-export const Enrollment = mongoose.model("Enrollment", enrollmentSchema)
+export default mongoose.model("Enrollment", enrollmentSchema)

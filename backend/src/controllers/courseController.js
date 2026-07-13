@@ -1,11 +1,8 @@
 import cloudinary from "../config/cloudinary.js";
-import { ENV } from "../config/env.js";
-import { Course } from "../models/courseModel.js";
-import { GoogleGenerativeAI } from '@google/generative-ai'
-import { User } from "../models/user.model.js"; 
-import {Modules} from '../models/moduleModel.js'
-const genAI = new GoogleGenerativeAI(ENV.GEMINI_API_KEY)
-const model = genAI.getGenerativeModel({model:'gemini-2.5-flash'})
+import Course from "../models/courseModel.js";
+import User from "../models/userModel.js"; 
+import Module from '../models/moduleModel.js'
+
 
 
 

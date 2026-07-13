@@ -1,8 +1,8 @@
-import { User } from "../models/user.model.js";
+import User  from "../models/userModel.js";
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import cloudinary from "../config/cloudinary.js";
-import validate from "../utils/validator.js"
+import {validate} from "../utils/validate.js"
 
 
 

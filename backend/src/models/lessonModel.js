@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+
 const lessonSchema = new mongoose.Schema({
 
     title:{
@@ -20,8 +22,15 @@ const lessonSchema = new mongoose.Schema({
     },
 
     content: {
-    url: String,
-    publicId: String
+        url: {
+            type: String,
+            required: true,
+        },
+
+        publicId: {
+            type: String,
+            required: true,
+        },
     },
 
     comments:[

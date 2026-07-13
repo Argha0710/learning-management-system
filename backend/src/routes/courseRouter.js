@@ -1,7 +1,6 @@
 import express from 'express'
 import { authenticate } from '../middleware/authMiddleware.js'
-import { upload } from '../middleware/upload.js'
-import { getCourses, getCourseDetails, getEnrolledCourses, getLearningPage } from '../controllers/courseController.js'
+import { getCourses, getCourseDetails, getEnrolledCourses, getEnrolledCourseDetails, getModuleLessons, getLessonDetails} from '../controllers/courseController.js'
 
 
 const courseRoute = express.Router()

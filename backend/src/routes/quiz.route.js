@@ -1,13 +1,13 @@
-import express from "express";
-import { protectRoute } from "../middleware/auth.middleware.js";
-import { checkQuiz, generateQuiz, getQuiz } from "../controllers/quizController.js";
+// import express from "express";
+// import { protectRoute } from "../middleware/auth.middleware.js";
+// import { checkQuiz, generateQuiz, getQuiz } from "../controllers/quizController.js";
 
 
-const quizRoute = express.Router()
+// const quizRoute = express.Router()
 
-quizRoute.get("/checkQuiz/:id", protectRoute, checkQuiz)
-quizRoute.post("/generateQuiz", protectRoute, generateQuiz)
-quizRoute.get('/getQuiz/:id', protectRoute, getQuiz)
+// quizRoute.get("/checkQuiz/:id", protectRoute, checkQuiz)
+// quizRoute.post("/generateQuiz", protectRoute, generateQuiz)
+// quizRoute.get('/getQuiz/:id', protectRoute, getQuiz)
 
 
-export default quizRoute
+// export default quizRoute

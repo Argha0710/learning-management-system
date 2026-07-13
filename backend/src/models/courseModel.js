@@ -17,8 +17,15 @@ const courseSchema = new mongoose.Schema(
         required:true
     },
 
-    thumbnail:{
-        type:String
+    thumbnail: {
+        url: {
+            type: String,
+            required: true,
+        },
+        publicId: {
+            type: String,
+            required: true,
+        },
     },
 
     amount:{
