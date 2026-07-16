@@ -1,134 +1,114 @@
-import { Course } from "../models/courseModel.js"
-import { Order } from "../models/order.model.js"
-import { User } from "../models/user.model.js"
+import Course from "../models/courseModel.js";
+import Enrollment from "../models/enrollmentModel.js";
+import User from "../models/userModel.js";
 
-export const getAnalyitcsData= async()=>{
-    const totalUser = await User.countDocuments()
-    const totalCourse = await Course.countDocuments()
+export const getAnalyitcsData = async () => {
+    const totalUser = await User.countDocuments();
+    const totalCourse = await Course.countDocuments();
 
-    const salesData = await Order.aggregate([
+    const salesData = await Enrollment.aggregate([
         {
-            $group:{
-                _id:null,
-                totalEntrollments:{$sum:1},
-                totalRevenue:{$sum:'$totalAmount'}
+            $group: {
+                _id: null,
+                totalEnrollments: { $sum: 1 },
+                totalRevenue: { $sum: "$amountPaid" }
             }
         }
-    ])
+    ]);
 
     const {
-        totalEntrollments=0,
-        totalRevenue=0
-    } = salesData[0]|| {}
-
+        totalEnrollments = 0,
+        totalRevenue = 0
+    } = salesData[0] || {};
 
     return {
-        users:totalUser,
-        courses:totalCourse,
-        totalEntrollments,
+        users: totalUser,
+        courses: totalCourse,
+        totalEnrollments,
         totalRevenue
-    }
-}
+    };
+};
 
-
-// total enrollment hain humarey pass 3
-// order 1 value-> 1
-// order 2 value-> 1
-// order 3 value-> 1
-
-// total enrollment = 3
-
-
-
-export const getAnalyticsDataController=async(req,res)=>{
+export const getAnalyticsDataController = async (req, res) => {
     try {
-        const data = await getAnalyitcsData()
-        return res.status(201).json(data)
+        const data = await getAnalyitcsData();
+        return res.status(200).json({ success: true, ...data });
     } catch (error) {
-        console.log(error)
+        console.error("getAnalyticsDataController error:", error);
+        return res.status(500).json({ success: false, message: "Internal server error" });
     }
-}
+};
 
-
-
-export const dailyEnrollmentData= async(startDate, endDate)=>{
+export const dailyEnrollmentData = async (startDate, endDate) => {
     try {
-
-        const dailyData = await Order.aggregate([
+        const dailyData = await Enrollment.aggregate([
             {
-                $match:{
-                    createdAt:{
-                        $gte:startDate,
-                        $lte:endDate
+                $match: {
+                    createdAt: {
+                        $gte: startDate,
+                        $lte: endDate
                     }
                 }
             },
-
-
             {
-                $group:{
-                    _id:{
-                        $dateToString:{format:"%Y-%m-%d", date:"$createdAt"}
+                $group: {
+                    _id: {
+                        $dateToString: { format: "%Y-%m-%d", date: "$createdAt" }
                     },
-                    enrollments:{$sum:1},
-                    revenue:{$sum:"$totalAmount"}
-                },
+                    enrollments: { $sum: 1 },
+                    revenue: { $sum: "$amountPaid" }
+                }
             },
-            {$sort:{_id:1}}
-        ])
+            { $sort: { _id: 1 } }
+        ]);
 
+        const dateArray = getDatesInRange(startDate, endDate);
 
-        const dateArray = getDatesInRange(startDate,endDate)
-
-        return dateArray.map((date)=>{
-            const found = dailyData.find((item)=>item._id===date)
-            return{
+        return dateArray.map((date) => {
+            const found = dailyData.find((item) => item._id === date);
+            return {
                 date,
-                enrollments:found?.enrollments||0,
-                revenue:found?.revenue||0
-            }
-        })
-
-        
-        
+                enrollments: found?.enrollments || 0,
+                revenue: found?.revenue || 0
+            };
+        });
     } catch (error) {
-        console.log(error)
+        console.error("dailyEnrollmentData error:", error);
+        return [];
     }
+};
 
-}
+function getDatesInRange(startDate, endDate) {
+    const dates = [];
+    let currentDate = new Date(startDate);
 
-
-function getDatesInRange(startDate, endDate){
-    const dates=[]
-    let currentDate = new Date(startDate)
-
-    while(currentDate<= endDate){
+    while (currentDate <= endDate) {
         dates.push(currentDate.toISOString().split("T")[0]);
-        currentDate.setDate(currentDate.getDate()+1)
+        currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    return dates
+    return dates;
 }
 
-
-export const getDailyAnalytcController=async(req,res)=>{
+export const getDailyAnalytcController = async (req, res) => {
     try {
-        const{startDate, endDate}= req.query
+        const { startDate, endDate } = req.query;
 
-        if(!startDate || !endDate){
-            return res.status(401).json({
-                message:"Date not found"
-            })
+        if (!startDate || !endDate) {
+            return res.status(400).json({
+                success: false,
+                message: "startDate and endDate are required"
+            });
         }
 
-        const start = new Date(startDate)
-        const end = new Date(endDate)
+        const start = new Date(startDate);
+        const end = new Date(endDate);
 
+        const data = await dailyEnrollmentData(start, end);
 
-        const data = await dailyEnrollmentData(start, end)
-
-        return res.status(201).json(data)
+        return res.status(200).json({ success: true, data });
     } catch (error) {
-        console.log(error)
+        console.error("getDailyAnalytcController error:", error);
+        return res.status(500).json({ success: false, message: "Internal server error" });
     }
-}
+};

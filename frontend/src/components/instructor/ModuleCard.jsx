@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { toast } from "react-toastify";
-import { Edit2, Trash2, Plus, Minus, Layers } from "lucide-react";
+import { Edit2, Trash2, Plus, Layers, ChevronUp, ChevronDown } from "lucide-react";
 import { useCourseEditor } from "../../context/CourseEditorContext";
-import { updateModule, deleteModule } from "../../services/instructorApi";
+import { updateModule, deleteModule, reorderLessons } from "../../services/instructorApi";
 import { UPDATE_MODULE, DELETE_MODULE } from "../../reducers/courseActions";
 import LessonCard from "./LessonCard";
 import LessonForm from "./LessonForm";
@@ -64,6 +64,29 @@ export const ModuleCard = ({ module }) => {
     }
   };
 
+  const handleMoveLesson = async (lessonId, direction) => {
+    const lessons = [...(module.lessons || [])];
+    const idx = lessons.findIndex(l => l._id === lessonId);
+    if (idx === -1) return;
+    const newIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (newIdx < 0 || newIdx >= lessons.length) return;
+
+    const temp = lessons[idx];
+    lessons[idx] = lessons[newIdx];
+    lessons[newIdx] = temp;
+
+    const lessonIds = lessons.map(l => l._id);
+    try {
+      const result = await reorderLessons(module._id, lessonIds);
+      if (result.success) {
+        dispatch({ type: UPDATE_MODULE, payload: { ...module, lessons } });
+        toast.success("Lessons reordered");
+      }
+    } catch (err) {
+      toast.error("Failed to reorder lessons");
+    }
+  };
+
   return (
     <div className="glass-panel p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-left">
       {isEditing ? (
@@ -116,12 +139,33 @@ export const ModuleCard = ({ module }) => {
 
         {module.lessons && module.lessons.length > 0 ? (
           <div className="flex flex-col gap-2">
-            {module.lessons.map((lesson) => (
-              <LessonCard
-                key={lesson._id}
-                lesson={lesson}
-                moduleId={module._id}
-              />
+            {module.lessons.map((lesson, lessonIdx) => (
+              <div key={lesson._id} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <button
+                    onClick={() => handleMoveLesson(lesson._id, 'up')}
+                    disabled={lessonIdx === 0}
+                    style={{ background: 'none', border: 'none', cursor: lessonIdx === 0 ? 'default' : 'pointer', color: lessonIdx === 0 ? 'var(--text-muted)' : 'var(--primary)', opacity: lessonIdx === 0 ? 0.3 : 1, padding: '2px' }}
+                    title="Move up"
+                  >
+                    <ChevronUp size={12} />
+                  </button>
+                  <button
+                    onClick={() => handleMoveLesson(lesson._id, 'down')}
+                    disabled={lessonIdx === (module.lessons.length - 1)}
+                    style={{ background: 'none', border: 'none', cursor: lessonIdx === (module.lessons.length - 1) ? 'default' : 'pointer', color: lessonIdx === (module.lessons.length - 1) ? 'var(--text-muted)' : 'var(--primary)', opacity: lessonIdx === (module.lessons.length - 1) ? 0.3 : 1, padding: '2px' }}
+                    title="Move down"
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <LessonCard
+                    lesson={lesson}
+                    moduleId={module._id}
+                  />
+                </div>
+              </div>
             ))}
           </div>
         ) : (

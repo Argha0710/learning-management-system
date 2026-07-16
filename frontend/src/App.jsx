@@ -1,16 +1,21 @@
-import React, { useContext, useState } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { useContext, useState, useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { AppProvider, AppContext } from './context/AppContext.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import AuthPortal from './pages/AuthPortal.jsx';
 import StudentPortal from './pages/StudentPortal.jsx';
-import TeacherPortal from './pages/TeacherPortal.jsx';
 import AdminPortal from './pages/AdminPortal.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import InstructorRoutes from './routes/InstructorRoutes.jsx';
 import { Sparkles, Award, Compass, BookOpen, User, LogOut, Moon, Sun, ShieldAlert, BookOpenCheck, Flame } from 'lucide-react';
+
+function ResetPasswordPage({ navigateTo }) {
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token');
+  return <AuthPortal navigateTo={navigateTo} authMode="login" setAuthMode={() => {}} initialSubView={token ? 'reset' : 'form'} resetToken={token} />;
+}
 
 
 // Calendar widget for popover in the top header
@@ -113,6 +118,12 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  useEffect(() => {
+    if (window.location.pathname === '/reset-password') {
+      setCurrentView('reset-password');
+    }
+  }, []);
+
   const handleLogout = () => {
     logout();
     navigateTo('landing');
@@ -135,6 +146,8 @@ function AppContent() {
         return <LandingPage navigateTo={navigateTo} setAuthMode={setAuthMode} />;
       case 'auth':
         return <AuthPortal navigateTo={navigateTo} authMode={authMode} setAuthMode={setAuthMode} />;
+      case 'reset-password':
+        return <ResetPasswordPage navigateTo={navigateTo} />;
       case 'profile':
         return <ProfilePage navigateTo={navigateTo} />;
       case 'dashboard':

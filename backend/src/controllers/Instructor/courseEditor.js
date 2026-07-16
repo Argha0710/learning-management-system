@@ -28,6 +28,9 @@ export const updateCourse = async (req, res) => {
         if (amount) course.amount = amount;
 
         if (req.file) {
+            if (course.thumbnail?.publicId) {
+                await cloudinary.uploader.destroy(course.thumbnail.publicId, { resource_type: "image" }).catch(() => {});
+            }
             course.thumbnail = {
                 url: req.file.path,
                 publicId: req.file.filename
@@ -176,12 +179,20 @@ export const deleteModule = async (req, res) => {
 
         const { moduleId } = req.params;
 
-        const module = await Module.findById(moduleId);
+        const module = await Module.findById(moduleId).populate("course");
 
         if (!module) {
             return res.status(404).json({
                 success: false,
                 message: "Module not found."
+            });
+        }
+
+        // Fix S9/Phase 2 check: Ensure the instructor owns the course this module belongs to
+        if (!module.course || module.course.instructor.toString() !== req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: "Unauthorized."
             });
         }
 
@@ -192,7 +203,7 @@ export const deleteModule = async (req, res) => {
         });
 
         await Course.findByIdAndUpdate(
-            module.course,
+            module.course._id,
             {
                 $pull: {
                     modules: module._id

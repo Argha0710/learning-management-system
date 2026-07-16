@@ -1,11 +1,11 @@
 import React from "react";
 import { Outlet } from "react-router-dom";
-import InstructorNavbar from "../layout/InstructorNavbar";
-import InstructorSidebar from "../layout/InstructorSidebar";
+import InstructorNavbar from "./InstructorNavbar";
+import InstructorSidebar from "./InstructorSidebar";
 
 export const InstructorLayout = () => {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-main)' }}>
       {/* Fixed top Navbar */}
       <InstructorNavbar />
 

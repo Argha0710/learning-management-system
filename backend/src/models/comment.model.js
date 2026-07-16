@@ -8,7 +8,7 @@ const commentSchema = new mongoose.Schema({
 
     moduleId:{
         type:mongoose.Schema.Types.ObjectId,
-        ref:"Modules"
+        ref:"Module"
     },
 
     comment:{
@@ -18,4 +18,4 @@ const commentSchema = new mongoose.Schema({
 },{timestamps:true})
 
 
-export const Comment = mongoose.model("Comment", commentSchema)
+export default mongoose.model("Comment", commentSchema)

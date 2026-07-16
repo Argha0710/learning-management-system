@@ -32,16 +32,21 @@ export const authenticate = async (req, res, next) => {
       });
     }
 
+    if (user.isBanned) {
+      return res.status(403).json({
+        success: false,
+        message: "Account has been suspended"
+      });
+    }
+
     req.user = user;
 
     next();
 
   } catch (error) {
-    console.error("Authenticate Middleware Error:", error);
-
     return res.status(401).json({
       success: false,
-      message: error.message
+      message: "Invalid or expired token"
     });
   }
 };

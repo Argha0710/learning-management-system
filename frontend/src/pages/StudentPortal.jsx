@@ -1,68 +1,7 @@
 import React, { useContext, useState, useRef, useEffect } from 'react';
 import { AppContext } from '../context/AppContext.jsx';
 import { Search, Play, BookOpen, AlertCircle, HelpCircle, Send, CheckCircle2, ChevronRight, Award, Compass, Dribbble, Trophy, Sparkles, Code, MessageCircle, FileText, Brain } from 'lucide-react';
-
-// Technical articles for the Articles tab
-const MOCK_ARTICLES = [
-  {
-    id: 'art-1',
-    title: 'Demystifying the Node.js Event Loop & Libuv Threads',
-    category: 'Backend',
-    readTime: '8 min read',
-    description: 'Learn how Node.js manages asynchronous non-blocking operations, event queues, timers, and worker pools under high workloads.',
-    content: `### Introduction to Event Loop
-Node.js is designed around a single-threaded event loop architecture, using the **Libuv** C library underneath to delegate high-latency synchronous blockings to background system worker threads.
-
-### The Phases of the Event Loop
-The event loop executes in distinct sequences during execution cycles:
-1. **Timers**: Executes callbacks scheduled by \`setTimeout\` and \`setInterval\`.
-2. **Pending Callbacks**: Executes I/O callbacks deferred from previous cycles.
-3. **Idle, Prepare**: Used internally by system runtimes.
-4. **Poll**: Retrieves new I/O events; executes I/O-related callbacks.
-5. **Check**: Executes callbacks registered via \`setImmediate\`.
-6. **Close Callbacks**: Handles socket close events.
-
-### Scaling Thread Pools
-By default, Libuv allocates **4 worker threads**. You can increase this limit to a maximum of **128 worker threads** to prevent database lookup queues from lagging process handlers:
-\`\`\`javascript
-process.env.UV_THREADPOOL_SIZE = 64;
-\`\`\`
-`
-  },
-  {
-    id: 'art-2',
-    title: 'Optimizing MongoDB Performance with Aggregation Pipelines',
-    category: 'Database',
-    readTime: '6 min read',
-    description: 'Master stage configurations, sorting, index matching patterns, and indexing optimization strategies for multi-million document queries.',
-    content: `### Pipeline Stages & Processing Flow
-MongoDB Aggregation Pipelines process query inputs sequentially through sequential stages:
-- **$match**: Filters documents matching key attributes. Always place this stage first to leverage indexed scans!
-- **$group**: Groups documents by key identifiers and outputs aggregates.
-- **$project**: Reshapes document structures, omitting fields to reduce RAM overload.
-- **$lookup**: Performs left outer joins to combine collections. Use sparingly as this is highly CPU intensive.
-
-### Index Optimization Strategy
-Ensure all match-related filters are covered by **Compound Indexes**. Run query explanations using \`.explain()\` to check if index scopes are yielding full index scans (IXSCAN) rather than collection scans (COLLSCAN).
-`
-  },
-  {
-    id: 'art-3',
-    title: 'Securing Content delivery using HLS Streaming & DRM Web Controls',
-    category: 'Security',
-    readTime: '10 min read',
-    description: 'An architectural outline of segmenting media into TS files, signed cookies, DRM decryption handlers, and token authorization check policies.',
-    content: `### What is HLS?
-**HTTP Live Streaming (HLS)** segments raw video formats into structured \`.ts\` chunks referenced inside a central \`.m3u8\` index playlist. This enables dynamic adaptive quality adjusting matching the user network download rates.
-
-### Content Protection Mechanics
-To prevent unauthorized downloads:
-1. **Encrypted Segments**: Encrypt chunks using AES-128 algorithms.
-2. **Secure Token Exchange**: Clients must retrieve a runtime key token via an HttpOnly cookie.
-3. **Signed URLs**: Restrict S3 content delivery direct urls to temporary signed cloudfront access keys.
-`
-  }
-];
+import { sendChatMessage, generateQuiz, checkQuiz, getQuiz } from '../services/quizApi.js';
 
 export default function StudentPortal() {
   const { 
@@ -75,11 +14,18 @@ export default function StudentPortal() {
     interactions, 
     addInteraction, 
     addReplyToInteraction, 
+    fetchDoubts,
     practiceSets, 
     generatePracticeSet, 
     submitPracticeSet,
+    fetchMyPracticeSets,
     addXP,
-    updateProfile
+    updateProfile,
+    fetchAllCourses,
+    fetchMyCourses,
+    buyCourse,
+    articles,
+    fetchArticles
   } = useContext(AppContext);
 
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'browse', 'practice', 'classroom', 'articles', 'tasks', 'profile'
@@ -98,9 +44,60 @@ export default function StudentPortal() {
   const [milestoneFeedback, setMilestoneFeedback] = useState(null); // { isCorrect: boolean, msg: string }
   const videoRef = useRef(null);
 
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
+
+  useEffect(() => {
+    const loadData = async () => {
+      await fetchAllCourses();
+      const myCourses = await fetchMyCourses();
+      if (myCourses) {
+        setEnrolledCourses(myCourses);
+      }
+      await fetchMyPracticeSets();
+      await fetchArticles();
+    };
+    loadData();
+  }, [currentUser]);
+
   // Lesson Quiz states
   const [quizAnswers, setQuizAnswers] = useState({});
   const [quizScore, setQuizScore] = useState(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+
+  const handleGenerateQuiz = async () => {
+    if (!selectedVideo || !selectedCourse) return;
+    setQuizLoading(true);
+    try {
+      const moduleId = selectedCourse.modules?.find(m => 
+        (m.videos || []).some(v => v.id === selectedVideo.id)
+      )?.id;
+      if (!moduleId) {
+        showNotification('Could not find module for this lesson.', 'danger');
+        setQuizLoading(false);
+        return;
+      }
+      const res = await generateQuiz(moduleId, `${selectedVideo.title}: ${selectedCourse.title}`);
+      if (res.success) {
+        showNotification('Quiz generated successfully!', 'success');
+        // Reload quiz data
+        const quizRes = await checkQuiz(moduleId);
+        if (quizRes.success && quizRes.quiz) {
+          const quizDetail = await getQuiz(quizRes.quiz._id);
+          if (quizDetail.success && quizDetail.quiz?.questions) {
+            const mappedQuestions = quizDetail.quiz.questions.map(q => ({
+              questionText: q.content,
+              options: q.options || [],
+              correctAnswer: q.correctOption
+            }));
+            setSelectedVideo(prev => ({ ...prev, questions: mappedQuestions }));
+          }
+        }
+      }
+    } catch (err) {
+      showNotification('Failed to generate quiz. Please try again.', 'danger');
+    }
+    setQuizLoading(false);
+  };
 
   // Accordion state
   const [expandedModuleId, setExpandedModuleId] = useState(null);
@@ -167,11 +164,10 @@ export default function StudentPortal() {
   };
 
   const handleClearCompleted = () => {
-    setTasks(prev => !prev.completed);
+    // FIX: was `!prev.completed` which evaluates !array = false — deleted ALL tasks
+    setTasks(prev => prev.filter(t => !t.completed));
   };
 
-  // Article selection state
-  const [selectedArticle, setSelectedArticle] = useState(null);
 
   // Profile forms state
   const [profileName, setProfileName] = useState(currentUser?.name || '');
@@ -179,7 +175,7 @@ export default function StudentPortal() {
   const [profilePassword, setProfilePassword] = useState('');
 
   // Fetch student purchases
-  const studentOwnedCourses = courses.filter(c => currentUser.purchasedCourses?.includes(c.id));
+  const studentOwnedCourses = enrolledCourses.length > 0 ? enrolledCourses : courses.filter(c => currentUser?.purchasedCourses?.includes(c.id));
 
   // Sync video time
   useEffect(() => {
@@ -242,6 +238,9 @@ export default function StudentPortal() {
     setChatMessages([
       { role: 'system', text: `Hi! I am your Aether AI Assistant. Ask me anything about "${video.title}" or course content.` }
     ]);
+
+    // Fetch doubts for this lesson
+    fetchDoubts(course.id, video.id);
   };
 
   // Milestone check
@@ -261,8 +260,8 @@ export default function StudentPortal() {
     }
   };
 
-  // AI Chat simulation (RAG)
-  const handleSendMessage = (e) => {
+  // AI Chat via OpenRouter
+  const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!userInput.trim()) return;
     
@@ -271,43 +270,42 @@ export default function StudentPortal() {
     setUserInput('');
     setIsChatLoading(true);
 
-    setTimeout(() => {
-      let replyText = "I parsed the course data, but I couldn't find a precise match. Try asking about async thread configurations or vector indexes.";
-      if (userInput.toLowerCase().includes('libuv') || userInput.toLowerCase().includes('thread')) {
-        replyText = "In Node.js, the Libuv thread pool manages asynchronous heavy operations like file systems (fs), dns lookups, and crypto hashing. By default, it allocates 4 worker threads. You can configure this up to 128 by setting UV_THREADPOOL_SIZE on process boot.";
-      } else if (userInput.toLowerCase().includes('rag') || userInput.toLowerCase().includes('vector')) {
-        replyText = "Vector embeddings represent text fragments as arrays of mathematical dimensions. When search is queried, we run cosine similarity comparisons inside index catalogs like Pinecone or MongoDB Atlas Vector to yield contextual chunks matching the user inquiry.";
-      } else if (userInput.toLowerCase().includes('explain') || userInput.toLowerCase().includes('video')) {
-        replyText = `Based on minute ${Math.floor(videoTime / 60)} of this video ("${selectedVideo.title}"), the instructor is detailing the primary runtime stack layers. This ensures our microservices scale seamlessly.`;
+    try {
+      const context = selectedVideo ? `${selectedVideo.title} - ${selectedCourse?.title || ''}` : '';
+      const res = await sendChatMessage(userInput, context);
+      if (res.success) {
+        setChatMessages(prev => [...prev, { role: 'ai', text: res.reply }]);
+      } else {
+        setChatMessages(prev => [...prev, { role: 'ai', text: "I couldn't process that. Please try again." }]);
       }
-      
-      setChatMessages(prev => [...prev, { role: 'ai', text: replyText }]);
-      setIsChatLoading(false);
-      addXP(2); // small XP for AI study interactions
-    }, 1200);
+    } catch (err) {
+      setChatMessages(prev => [...prev, { role: 'ai', text: "AI service is temporarily unavailable. Please try again later." }]);
+    }
+    setIsChatLoading(false);
   };
 
   // Add discussion comment
-  const handleCommentSubmit = (e) => {
+  const handleCommentSubmit = async (e) => {
     e.preventDefault();
     if (!commentText.trim()) return;
-    addInteraction(selectedCourse.id, selectedVideo.id, videoTime, commentText);
+    await addInteraction(selectedCourse.id, selectedVideo.id, videoTime, commentText);
     setCommentText('');
+    await fetchDoubts(selectedCourse.id, selectedVideo.id);
   };
 
   // Generate Practice set
-  const handleGeneratePractice = (e) => {
+  const handleGeneratePractice = async (e) => {
     e.preventDefault();
     if (!practiceCourseId) return;
-    const ps = generatePracticeSet(practiceCourseId, practiceType, practiceDiff);
+    const ps = await generatePracticeSet(practiceCourseId, practiceType, practiceDiff);
     setCurrentPracticeSet(ps);
     setPracticeAnswers({});
   };
 
   // Submit Practice
-  const handlePracticeSubmit = () => {
-    submitPracticeSet(currentPracticeSet.id, practiceAnswers);
-    // Reload practice set details from updated state
+  const handlePracticeSubmit = async () => {
+    if (!currentPracticeSet) return;
+    const result = await submitPracticeSet(currentPracticeSet._id || currentPracticeSet.id, practiceAnswers);
     setCurrentPracticeSet(null);
   };
 
@@ -497,7 +495,7 @@ export default function StudentPortal() {
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1 }}>{course.description.substring(0, 100)}...</p>
                     <div style={{ display: 'flex', justifySelf: 'flex-end', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
                       <span style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--primary)' }}>${course.price}</span>
-                      {currentUser.purchasedCourses?.includes(course.id) ? (
+                      {(enrolledCourses.some(c => c.id === course.id) || currentUser.purchasedCourses?.includes(course.id)) ? (
                         <button className="btn btn-secondary btn-sm" onClick={() => setActiveTab('dashboard')}>Owned</button>
                       ) : (
                         <button className="btn btn-primary btn-sm" onClick={() => buyCourse(course.id)}>Enroll</button>
@@ -572,9 +570,9 @@ export default function StudentPortal() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }}>
                       {currentPracticeSet.questions.map((q, qIdx) => (
                         <div key={qIdx} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                          <h4 style={{ fontSize: '0.95rem', fontWeight: 600 }}>Q{qIdx + 1}: {q.questionText}</h4>
+                          <h4 style={{ fontSize: '0.95rem', fontWeight: 600 }}>Q{qIdx + 1}: {q.questionText || q.content || q.question}</h4>
                           
-                          {currentPracticeSet.type === 'MCQ' && (
+                          {currentPracticeSet.type === 'MCQ' && (q.options || []).length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                               {q.options.map((opt, oIdx) => (
                                 <label key={oIdx} className="glass-panel" style={{ 
@@ -633,8 +631,8 @@ export default function StudentPortal() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                     <h3>Recent Practice Sets History</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                      {practiceSets.filter(ps => ps.studentId === currentUser.id).map(ps => (
-                        <div key={ps.id} className="glass-panel" style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      {practiceSets.map(ps => (
+                        <div key={ps._id || ps.id} className="glass-panel" style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <div>
                             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{new Date(ps.createdAt).toLocaleDateString()}</span>
                             <h4 style={{ fontSize: '0.95rem', fontFamily: 'var(--font-title)', marginTop: '2px' }}>{ps.courseTitle} ({ps.type})</h4>
@@ -668,30 +666,42 @@ export default function StudentPortal() {
               <p style={{ color: 'var(--text-muted)' }}>Read specialized walkthroughs written by senior instructors to gain deeper insights.</p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '2rem' }}>
-              {MOCK_ARTICLES.map(art => (
-                <div key={art.id} className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', background: 'var(--bg-card)' }}>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase' }}>{art.category} • {art.readTime}</span>
-                  <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-title)', lineHeight: '1.3' }}>{art.title}</h3>
-                  <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', flex: 1 }}>{art.description}</p>
-                  <button className="btn btn-secondary" style={{ marginTop: '0.5rem', width: '100%' }} onClick={() => setSelectedArticle(art)}>
-                    Read Article
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Reading Modal/Overlay */}
-            {selectedArticle && (
-              <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(9, 13, 22, 0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '2rem' }} onClick={() => setSelectedArticle(null)}>
-                <div className="glass-panel" style={{ width: '100%', maxWidth: '800px', maxHeight: '85vh', overflowY: 'auto', padding: '2.5rem', background: 'var(--bg-primary)', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                  <button className="btn btn-secondary btn-sm" style={{ position: 'absolute', top: '20px', right: '20px' }} onClick={() => setSelectedArticle(null)}>Close</button>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase' }}>{selectedArticle.category} • {selectedArticle.readTime}</span>
-                  <h2 style={{ fontSize: '1.8rem', fontFamily: 'var(--font-title)', marginTop: '0.5rem', marginBottom: '1.5rem', lineHeight: '1.3' }}>{selectedArticle.title}</h2>
-                  <div style={{ fontSize: '0.95rem', color: 'var(--text-main)', lineHeight: '1.7', whiteSpace: 'pre-line' }}>
-                    {selectedArticle.content}
+            {articles.length === 0 ? (
+              <div className="glass-panel" style={{ padding: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center' }}>
+                <FileText size={48} style={{ color: 'var(--primary)' }} />
+                <h3>No Articles Yet</h3>
+                <p style={{ color: 'var(--text-muted)', maxWidth: '400px' }}>
+                  Our instructors are preparing in-depth technical articles. Check back soon for expert content.
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
+                {articles.map(article => (
+                  <div key={article._id} className="glass-panel" style={{ display: 'flex', flexDirection: 'column', borderRadius: '12px', overflow: 'hidden', cursor: 'pointer' }}>
+                    {article.coverImage && (
+                      <img src={article.coverImage} alt={article.title} style={{ height: '160px', width: '100%', objectFit: 'cover' }} />
+                    )}
+                    <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase', background: 'var(--primary-light)', padding: '2px 8px', borderRadius: '10px' }}>{article.category}</span>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{article.readTime} min read</span>
+                      </div>
+                      <h3 style={{ fontSize: '1.1rem', fontFamily: 'var(--font-title)', margin: 0 }}>{article.title}</h3>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, margin: 0 }}>{article.excerpt || article.content.substring(0, 150)}...</p>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: 'auto' }}>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>By {article.author?.fullName || 'Instructor'}</span>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{new Date(article.createdAt).toLocaleDateString()}</span>
+                      </div>
+                      {article.tags && article.tags.length > 0 && (
+                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
+                          {article.tags.slice(0, 3).map((tag, idx) => (
+                            <span key={idx} style={{ fontSize: '0.65rem', background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '8px', color: 'var(--text-muted)' }}>#{tag}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
             )}
           </div>
@@ -943,6 +953,11 @@ export default function StudentPortal() {
                           <HelpCircle size={22} />
                           <span style={{ fontWeight: 700 }}>Lesson Quiz: Conceptual Review</span>
                         </div>
+                        {(!selectedVideo.questions || selectedVideo.questions.length === 0) && (
+                          <button className="btn btn-primary btn-sm" onClick={handleGenerateQuiz} disabled={quizLoading}>
+                            {quizLoading ? 'Generating...' : 'Generate AI Quiz'} <Sparkles size={14} />
+                          </button>
+                        )}
                       </div>
                       
                       {quizScore !== null ? (
@@ -1139,10 +1154,10 @@ export default function StudentPortal() {
                 </div>
 
                 <div style={{ flex: 1, padding: '1.25rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  {interactions.filter(item => item.courseId === selectedCourse.id && item.videoId === selectedVideo.id).map(item => (
-                    <div key={item.id} className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'var(--bg-primary)' }}>
+                  {interactions.filter(item => item.course === selectedCourse.id && item.lesson === selectedVideo.id).map(item => (
+                    <div key={item._id || item.id} className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'var(--bg-primary)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        <span style={{ fontWeight: 600 }}>{item.studentName}</span>
+                        <span style={{ fontWeight: 600 }}>{item.student?.fullName || item.studentName || 'Student'}</span>
                         {item.timestamp && (
                           <span style={{ background: 'var(--primary-light)', color: 'var(--primary)', padding: '1px 6px', borderRadius: '4px' }}>
                             Time: {Math.floor(item.timestamp / 60)}:{(item.timestamp % 60).toString().padStart(2, '0')}
@@ -1150,15 +1165,15 @@ export default function StudentPortal() {
                         )}
                       </div>
                       <p style={{ fontSize: '0.85rem' }}>{item.question}</p>
-                      {item.replies.map((rep, rIdx) => (
+                      {(item.replies || []).map((rep, rIdx) => (
                         <div key={rIdx} style={{ marginLeft: '1rem', borderLeft: '2px solid var(--border-color)', paddingLeft: '8px', marginTop: '4px' }}>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, display: 'block' }}>{rep.name}</span>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 600, display: 'block' }}>{rep.name || rep.user?.fullName || 'Reply'}</span>
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{rep.text}</span>
                         </div>
                       ))}
                     </div>
                   ))}
-                  {interactions.filter(item => item.courseId === selectedCourse.id && item.videoId === selectedVideo.id).length === 0 && (
+                  {interactions.filter(item => item.course === selectedCourse.id && item.lesson === selectedVideo.id).length === 0 && (
                     <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>No doubts posted for this lesson.</div>
                   )}
                 </div>

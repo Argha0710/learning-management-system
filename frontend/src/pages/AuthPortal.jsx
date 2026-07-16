@@ -1,42 +1,62 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import { AppContext } from '../context/AppContext.jsx';
-import { Mail, Lock, User, ShieldCheck, Sparkles, BookOpen, Key, CheckCircle, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, User, ShieldCheck, Sparkles, BookOpen, Key, ArrowLeft, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
-export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
-  const { login, register, showNotification } = useContext(AppContext);
-  const [subView, setSubView] = useState('form'); // 'form', 'forgot', 'otp'
+export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialSubView, resetToken: urlResetToken }) {
+  const { login, sendOtp, register, showNotification, forgotPassword, resetPassword } = useContext(AppContext);
+  const [subView, setSubView] = useState(initialSubView || 'form'); // 'form', 'forgot', 'otp', 'reset'
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
-    role: 'student' // default role
+    role: 'student'
   });
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (urlResetToken && initialSubView === 'reset') {
+      setResetToken(urlResetToken);
+    }
+  }, [urlResetToken, initialSubView]);
+
+  useEffect(() => {
+    if (cooldown > 0) {
+      const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [cooldown]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (authMode === 'login') {
-      const res = login(formData.email, formData.password);
+      const res = await login(formData.email, formData.password);
       if (res) navigateTo('dashboard');
     } else {
-      // For registration, transition to simulated OTP verification stage
-      setRegisteredEmail(formData.email);
-      setSubView('otp');
-      showNotification(`Verification OTP code dispatched to ${formData.email}!`, 'info');
+      const sent = await sendOtp(formData.email);
+      if (sent) {
+        setRegisteredEmail(formData.email);
+        setSubView('otp');
+        setCooldown(60);
+      }
     }
   };
 
-  const handleOtpVerify = (e) => {
+  const handleOtpVerify = async (e) => {
     e.preventDefault();
     if (otpCode.length === 6) {
-      const res = register(formData.name, formData.email, formData.password, formData.role);
+      const res = await register(formData.name, formData.email, formData.password, formData.role, otpCode);
       if (res) {
         showNotification('Email address verified successfully!', 'success');
         navigateTo('dashboard');
@@ -46,28 +66,37 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
     }
   };
 
-  const handleForgotPassword = (e) => {
+  const handleResendOtp = async () => {
+    if (cooldown > 0) return;
+    const sent = await sendOtp(formData.email);
+    if (sent) setCooldown(60);
+  };
+
+  const handleForgotPassword = async (e) => {
     e.preventDefault();
-    showNotification(`Secure reset link has been dispatched to ${formData.email}!`, 'success');
-    setSubView('form');
+    const sent = await forgotPassword(formData.email);
+    if (sent) {
+      setSubView('form');
+    }
   };
 
-  // Quick helper shortcuts to demonstrate the different portal views immediately
-  const handleQuickLogin = (email, password) => {
-    const res = login(email, password);
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      showNotification('Password must be at least 6 characters.', 'danger');
+      return;
+    }
+    const success = await resetPassword(resetToken, newPassword);
+    if (success) {
+      setSubView('form');
+      setResetToken('');
+      setNewPassword('');
+    }
+  };
+
+  const handleQuickLogin = async (email, password) => {
+    const res = await login(email, password);
     if (res) navigateTo('dashboard');
-  };
-
-  const handleSocialLogin = (provider) => {
-    showNotification(`Handshaking with ${provider} OAuth Gateway...`, 'info');
-    setTimeout(() => {
-      // Simulate successful OAuth sign in as a student
-      const res = login('student@lms.com', 'password');
-      if (res) {
-        showNotification(`Successfully authenticated via ${provider}!`, 'success');
-        navigateTo('dashboard');
-      }
-    }, 1200);
   };
 
   return (
@@ -88,7 +117,7 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
         gap: '2rem'
       }}>
         
-        {/* SUBVIEW 1: FORGOT PASSWORD FLOW */}
+        {/* FORGOT PASSWORD */}
         {subView === 'forgot' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-muted)' }} onClick={() => setSubView('form')}>
@@ -99,7 +128,7 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                 <Key size={24} style={{ color: 'var(--primary)' }} />
               </div>
               <h2 style={{ fontSize: '1.5rem', fontFamily: 'var(--font-title)' }}>Forgot Password?</h2>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Enter your email to receive a password reset validation link.</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Enter your email to receive a password reset link.</p>
             </div>
             <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div className="form-group">
@@ -114,12 +143,63 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                   name="email"
                 />
               </div>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Send Verification Link</button>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Send Reset Link</button>
             </form>
           </div>
         )}
 
-        {/* SUBVIEW 2: EMAIL OTP VERIFICATION FLOW */}
+        {/* RESET PASSWORD (via token) */}
+        {subView === 'reset' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-muted)' }} onClick={() => setSubView('form')}>
+              <ArrowLeft size={16} /> Back to Sign In
+            </div>
+            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'inline-flex', alignSelf: 'center', background: 'var(--primary-light)', padding: '10px', borderRadius: '50%' }}>
+                <ShieldCheck size={24} style={{ color: 'var(--primary)' }} />
+              </div>
+              <h2 style={{ fontSize: '1.5rem', fontFamily: 'var(--font-title)' }}>Set New Password</h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Paste your reset token and choose a new password.</p>
+            </div>
+            <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <div className="form-group">
+                <label className="form-label">Reset Token</label>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  required 
+                  placeholder="Paste token from email"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">New Password</label>
+                <div style={{ position: 'relative' }}>
+                  <Lock size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }} />
+                  <input 
+                    type={showNewPassword ? 'text' : 'password'} 
+                    className="form-control" 
+                    required 
+                    placeholder="Min. 6 characters"
+                    style={{ paddingLeft: '40px', paddingRight: '40px' }}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <span 
+                    onClick={() => setShowNewPassword(prev => !prev)} 
+                    style={{ position: 'absolute', right: '12px', top: '12px', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}
+                  >
+                    {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </span>
+                </div>
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Reset Password</button>
+            </form>
+          </div>
+        )}
+
+        {/* OTP VERIFICATION */}
         {subView === 'otp' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -128,12 +208,12 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
               </div>
               <h2 style={{ fontSize: '1.5rem', fontFamily: 'var(--font-title)' }}>Verify Your Email</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                We sent a 6-digit OTP verification code to <strong style={{ color: 'var(--text-main)' }}>{registeredEmail}</strong>.
+                We sent a 6-digit code to <strong style={{ color: 'var(--text-main)' }}>{registeredEmail}</strong>.
               </p>
             </div>
             <form onSubmit={handleOtpVerify} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div className="form-group">
-                <label className="form-label">Enter 6-Digit OTP Code</label>
+                <label className="form-label">Enter 6-Digit OTP</label>
                 <input 
                   type="text" 
                   className="form-control" 
@@ -145,18 +225,24 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                 />
               </div>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Verify & Login</button>
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Verify & Create Account</button>
               <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Didn't receive code? <span style={{ color: 'var(--primary)', cursor: 'pointer', fontWeight: 600 }} onClick={() => showNotification('New verification code sent!', 'success')}>Resend OTP</span>
+                Didn't receive code?{' '}
+                {cooldown > 0 ? (
+                  <span style={{ fontWeight: 600 }}>Resend in {cooldown}s</span>
+                ) : (
+                  <span style={{ color: 'var(--primary)', cursor: 'pointer', fontWeight: 600 }} onClick={handleResendOtp}>
+                    Resend OTP
+                  </span>
+                )}
               </div>
             </form>
           </div>
         )}
 
-        {/* SUBVIEW 3: STANDARD LOGIN / REGISTER FORM */}
+        {/* LOGIN / REGISTER FORM */}
         {subView === 'form' && (
           <>
-            {/* Title */}
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ display: 'inline-flex', alignSelf: 'center', background: 'var(--primary-light)', padding: '10px', borderRadius: '50%' }}>
                 <BookOpen size={28} style={{ color: 'var(--primary)' }} />
@@ -165,11 +251,10 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                 {authMode === 'login' ? 'Sign In' : 'Create Account'}
               </h2>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                {authMode === 'login' ? 'Access your customized dashboard workspace' : 'Launch your learning & teaching portal'}
+                {authMode === 'login' ? 'Access your dashboard workspace' : 'Launch your learning & teaching portal'}
               </p>
             </div>
 
-            {/* Tab Selection */}
             <div style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '4px', borderRadius: '8px' }}>
               <button 
                 className="btn" 
@@ -177,9 +262,7 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                   flex: 1, 
                   background: authMode === 'login' ? 'var(--bg-card)' : 'transparent',
                   color: authMode === 'login' ? 'var(--text-main)' : 'var(--text-muted)',
-                  borderRadius: '6px',
-                  padding: '8px',
-                  fontSize: '0.9rem'
+                  borderRadius: '6px', padding: '8px', fontSize: '0.9rem'
                 }} 
                 onClick={() => setAuthMode('login')}
               >
@@ -191,9 +274,7 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                   flex: 1, 
                   background: authMode === 'register' ? 'var(--bg-card)' : 'transparent',
                   color: authMode === 'register' ? 'var(--text-main)' : 'var(--text-muted)',
-                  borderRadius: '6px',
-                  padding: '8px',
-                  fontSize: '0.9rem'
+                  borderRadius: '6px', padding: '8px', fontSize: '0.9rem'
                 }} 
                 onClick={() => setAuthMode('register')}
               >
@@ -201,23 +282,13 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
               </button>
             </div>
 
-            {/* Auth Form */}
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {authMode === 'register' && (
                 <div className="form-group">
                   <label className="form-label">Full Name</label>
                   <div style={{ position: 'relative' }}>
                     <User size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }} />
-                    <input 
-                      type="text" 
-                      name="name" 
-                      className="form-control" 
-                      style={{ paddingLeft: '40px' }} 
-                      placeholder="Argha Dey" 
-                      required 
-                      value={formData.name}
-                      onChange={handleInputChange}
-                    />
+                    <input type="text" name="name" className="form-control" style={{ paddingLeft: '40px' }} placeholder="Your name" required value={formData.name} onChange={handleInputChange} />
                   </div>
                 </div>
               )}
@@ -226,16 +297,7 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                 <label className="form-label">Email Address</label>
                 <div style={{ position: 'relative' }}>
                   <Mail size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }} />
-                  <input 
-                    type="email" 
-                    name="email" 
-                    className="form-control" 
-                    style={{ paddingLeft: '40px' }} 
-                    placeholder="student@lms.com" 
-                    required 
-                    value={formData.email}
-                    onChange={handleInputChange}
-                  />
+                  <input type="email" name="email" className="form-control" style={{ paddingLeft: '40px' }} placeholder="student@lms.com" required value={formData.email} onChange={handleInputChange} />
                 </div>
               </div>
 
@@ -254,31 +316,30 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
                 <div style={{ position: 'relative' }}>
                   <Lock size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }} />
                   <input 
-                    type="password" 
+                    type={showPassword ? 'text' : 'password'} 
                     name="password" 
                     className="form-control" 
-                    style={{ paddingLeft: '40px' }} 
+                    style={{ paddingLeft: '40px', paddingRight: '40px' }} 
                     placeholder="••••••••" 
                     required 
-                    value={formData.password}
-                    onChange={handleInputChange}
+                    value={formData.password} 
+                    onChange={handleInputChange} 
                   />
+                  <span 
+                    onClick={() => setShowPassword(prev => !prev)} 
+                    style={{ position: 'absolute', right: '12px', top: '12px', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex' }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </span>
                 </div>
               </div>
 
               {authMode === 'register' && (
                 <div className="form-group">
                   <label className="form-label">Select Portal Role</label>
-                  <select 
-                    name="role" 
-                    className="form-control" 
-                    value={formData.role} 
-                    onChange={handleInputChange}
-                    style={{ cursor: 'pointer' }}
-                  >
+                  <select name="role" className="form-control" value={formData.role} onChange={handleInputChange} style={{ cursor: 'pointer' }}>
                     <option value="student">Student Portal</option>
                     <option value="teacher">Teacher (Instructor) Portal</option>
-                    <option value="admin">Platform Administrator Portal</option>
                   </select>
                 </div>
               )}
@@ -288,60 +349,21 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode }) {
               </button>
             </form>
 
-            {/* Social Logins */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Or Authenticate With</span>
-                <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
-              </div>
-              
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
-                <button className="btn btn-secondary" style={{ padding: '8px', fontSize: '0.8rem', display: 'flex', gap: '6px' }} onClick={() => handleSocialLogin('Google')}>
-                  <span style={{ fontWeight: 700, color: '#ea4335' }}>G</span> Google
-                </button>
-                <button className="btn btn-secondary" style={{ padding: '8px', fontSize: '0.8rem', display: 'flex', gap: '6px' }} onClick={() => handleSocialLogin('Facebook')}>
-                  <span style={{ fontWeight: 700, color: '#1877f2' }}>F</span> Facebook
-                </button>
-                <button className="btn btn-secondary" style={{ padding: '8px', fontSize: '0.8rem', display: 'flex', gap: '6px' }} onClick={() => handleSocialLogin('LinkedIn')}>
-                  <span style={{ fontWeight: 700, color: '#0a66c2' }}>L</span> LinkedIn
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Demo Credentials Box */}
-            <div style={{
-              borderTop: '1px solid var(--border-color)',
-              paddingTop: '1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.75rem'
-            }}>
+            {/* Demo Credentials */}
+            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Sparkles size={14} style={{ color: 'var(--accent-gold)' }} /> Quick Portal Access (Demo Shortcuts):
+                <Sparkles size={14} style={{ color: 'var(--accent-gold)' }} /> Quick Portal Access (Demo):
               </span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <button 
-                  className="btn btn-secondary" 
-                  style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick={() => handleQuickLogin('student@lms.com', 'password')}
-                >
+                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('student@lms.com', 'password123')}>
                   <span>Student Portal</span>
                   <span style={{ fontSize: '0.75rem', color: 'var(--primary)' }}>student@lms.com</span>
                 </button>
-                <button 
-                  className="btn btn-secondary" 
-                  style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick={() => handleQuickLogin('teacher@lms.com', 'password')}
-                >
+                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('teacher@lms.com', 'password123')}>
                   <span>Teacher Portal</span>
                   <span style={{ fontSize: '0.75rem', color: 'var(--secondary)' }}>teacher@lms.com</span>
                 </button>
-                <button 
-                  className="btn btn-secondary" 
-                  style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick={() => handleQuickLogin('admin@lms.com', 'password')}
-                >
+                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('admin@lms.com', 'password123')}>
                   <span>Admin Portal</span>
                   <span style={{ fontSize: '0.75rem', color: 'var(--accent-purple)' }}>admin@lms.com</span>
                 </button>

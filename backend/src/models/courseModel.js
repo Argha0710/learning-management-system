@@ -38,6 +38,22 @@ const courseSchema = new mongoose.Schema(
         ref:"User"
     },
 
+    category: {
+        type: String,
+        default: "Development"
+    },
+
+    difficulty: {
+        type: String,
+        enum: ["beginner", "intermediate", "advanced"],
+        default: "beginner"
+    },
+
+    isPublished: {
+        type: Boolean,
+        default: false
+    },
+
     modules:[
         {
             type:mongoose.Schema.Types.ObjectId,

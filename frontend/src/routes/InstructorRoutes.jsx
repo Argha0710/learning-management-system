@@ -1,6 +1,6 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import InstructorLayout from "../layouts/InstructorLayout";
+import InstructorLayout from "../layout/InstructorLayout";
 import Dashboard from "../pages/instructor/Dashboard";
 import CourseCreator from "../pages/instructor/CourseCreator";
 import MyCourses from "../pages/instructor/MyCourses";

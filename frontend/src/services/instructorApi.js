@@ -90,3 +90,18 @@ export const deleteLesson = async (lessonId) => {
   const response = await API.delete(`/lessons/${lessonId}`);
   return response.data;
 };
+
+export const getInstructorDashboard = async () => {
+  const response = await API.get("/dashboard");
+  return response.data;
+};
+
+export const toggleCoursePublished = async (courseId) => {
+  const response = await API.patch(`/courses/${courseId}/toggle-publish`);
+  return response.data;
+};
+
+export const reorderLessons = async (moduleId, lessonIds) => {
+  const response = await API.put(`/modules/${moduleId}/reorder-lessons`, { lessonIds });
+  return response.data;
+};

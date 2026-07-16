@@ -11,8 +11,16 @@ export const createCourse =async(req , res)=>{
         const {title, description, amount,} = req.body;
 
         if(!title || !description || !amount){
-            return res.status(401).json({
-                message:"Please provide all the detail"
+            return res.status(400).json({
+                success: false,
+                message:"Please provide all the details"
+            })
+        }
+
+        if(!req.file){
+            return res.status(400).json({
+                success: false,
+                message:"Thumbnail image is required"
             })
         }
 
@@ -28,8 +36,8 @@ export const createCourse =async(req , res)=>{
         })
 
     } catch (error) {
-        console.log(error);
-        res.status(500).json({success: false,message: error.message});
+        console.error(error);
+        res.status(500).json({success: false, message: "Internal server error"});
     }
 }
 
@@ -54,6 +62,13 @@ export const createModule = async (req, res) => {
             });
         }
 
+        if (course.instructor.toString() !== req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: "Unauthorized: You do not own this course."
+            });
+        }
+
         const module = await Module.create({
             title,
             course: courseId
@@ -69,8 +84,8 @@ export const createModule = async (req, res) => {
         });
         
     } catch (error) {
-        console.log(error);
-        res.status(500).json({success: false,message: error.message});
+        console.error(error);
+        res.status(500).json({success: false, message: "Internal server error"});
     }
 
     
@@ -145,8 +160,8 @@ export const createLesson = async(req,res)=>{
         });
 
     } catch (error) {
-        console.log(error);
-        res.status(500).json({success: false,message: error.message});
+        console.error(error);
+        res.status(500).json({success: false, message: "Internal server error"});
     }
 }
 

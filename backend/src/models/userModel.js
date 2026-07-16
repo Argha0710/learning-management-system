@@ -20,6 +20,10 @@ const userSchema  = new mongoose.Schema({
         enum: ["student", "instructor", "admin"],
         default: "student"
     },
+    isBanned: {
+        type: Boolean,
+        default: false
+    },
     profilePhoto:{type:String}
     
 },{timestamps:true})

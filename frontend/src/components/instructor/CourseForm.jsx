@@ -70,9 +70,15 @@ export const CourseForm = ({
         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 block mb-1">
           Course Thumbnail
         </span>
-        {currentThumbnail && !thumbnailFile && (
-          <div className="relative w-40 aspect-video rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 mb-2">
-            <img src={currentThumbnail} alt="Thumbnail preview" className="w-full h-full object-cover" />
+        {thumbnailFile && (
+          <div style={{ width: '200px', aspectRatio: '16/9', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)', marginBottom: '8px', position: 'relative' }}>
+            <img src={URL.createObjectURL(thumbnailFile)} alt="New thumbnail preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <div style={{ position: 'absolute', bottom: '4px', right: '4px', background: 'var(--primary)', color: '#fff', fontSize: '0.65rem', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>NEW</div>
+          </div>
+        )}
+        {!thumbnailFile && currentThumbnail && (
+          <div style={{ width: '200px', aspectRatio: '16/9', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)', marginBottom: '8px' }}>
+            <img src={currentThumbnail} alt="Current thumbnail" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
         )}
         <FileUpload

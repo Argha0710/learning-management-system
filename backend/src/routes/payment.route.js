@@ -1,12 +1,13 @@
-// import express from "express";
-// import { protectRoute } from "../middleware/auth.middleware.js";
-// import { checkoutSuccess, createCheckOutSession } from "../controllers/payment.controller.js";
+import express from "express";
+import { authenticate } from "../middleware/authMiddleware.js";
+import { createCheckOutSession, verifyPayment } from "../controllers/payment.controller.js";
 
+const paymentRoute = express.Router();
 
-// const paymentRoute = express.Router()
+// Create Razorpay order for course checkout
+paymentRoute.post("/checkout", authenticate, createCheckOutSession);
 
-// paymentRoute.post('/checkout', protectRoute, createCheckOutSession)
-// paymentRoute.post('/checkout-success', protectRoute, checkoutSuccess)
+// Verify Razorpay payment after frontend completes checkout
+paymentRoute.post("/verify", authenticate, verifyPayment);
 
-
-// export default paymentRoute
+export default paymentRoute;
