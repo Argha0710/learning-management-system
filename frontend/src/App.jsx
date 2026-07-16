@@ -1,4 +1,7 @@
 import React, { useContext, useState } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import { AppProvider, AppContext } from './context/AppContext.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import AuthPortal from './pages/AuthPortal.jsx';
@@ -6,6 +9,7 @@ import StudentPortal from './pages/StudentPortal.jsx';
 import TeacherPortal from './pages/TeacherPortal.jsx';
 import AdminPortal from './pages/AdminPortal.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import InstructorRoutes from './routes/InstructorRoutes.jsx';
 import { Sparkles, Award, Compass, BookOpen, User, LogOut, Moon, Sun, ShieldAlert, BookOpenCheck, Flame } from 'lucide-react';
 
 
@@ -101,6 +105,8 @@ function AppContent() {
   const { theme, toggleTheme, currentUser, logout, notification } = useContext(AppContext);
   const [currentView, setCurrentView] = useState('landing'); // 'landing', 'auth', 'dashboard', 'profile'
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'register'
+  const location = useLocation();
+  const isInstructorPath = location.pathname.startsWith('/instructor');
 
   const navigateTo = (view) => {
     setCurrentView(view);
@@ -111,6 +117,17 @@ function AppContent() {
     logout();
     navigateTo('landing');
   };
+
+  // If URL starts with /instructor, render InstructorRoutes directly, omitting standard layout
+  if (isInstructorPath) {
+    if (!currentUser) {
+      return <Navigate to="/" replace />;
+    }
+    if (currentUser.role !== 'teacher' && currentUser.role !== 'instructor') {
+      return <Navigate to="/" replace />;
+    }
+    return <InstructorRoutes />;
+  }
 
   const renderActiveView = () => {
     switch (currentView) {
@@ -123,7 +140,9 @@ function AppContent() {
       case 'dashboard':
         if (!currentUser) return <AuthPortal navigateTo={navigateTo} authMode="login" setAuthMode={setAuthMode} />;
         if (currentUser.role === 'admin') return <AdminPortal navigateTo={navigateTo} />;
-        if (currentUser.role === 'teacher') return <TeacherPortal navigateTo={navigateTo} />;
+        if (currentUser.role === 'teacher' || currentUser.role === 'instructor') {
+          return <Navigate to="/instructor/dashboard" replace />;
+        }
         return <StudentPortal navigateTo={navigateTo} />;
       default:
         return <LandingPage navigateTo={navigateTo} setAuthMode={setAuthMode} />;
@@ -293,6 +312,7 @@ export default function App() {
   return (
     <AppProvider>
       <AppContent />
+      <ToastContainer position="top-right" autoClose={4000} hideProgressBar={false} theme="colored" />
     </AppProvider>
   );
 }

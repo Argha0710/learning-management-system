@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react';
+import axios from 'axios';
 
 export const AppContext = createContext();
 
@@ -240,7 +241,30 @@ export const AppProvider = ({ children }) => {
     }, 4000);
   };
 
-  const login = (email, password) => {
+  const login = async (email, password) => {
+    try {
+      const res = await axios.post('http://localhost:5000/user/login', { email, password }, { withCredentials: true });
+      if (res.data && res.data.user) {
+        const mappedUser = {
+          id: res.data.user._id,
+          name: res.data.user.fullName || res.data.user.firstName,
+          email: res.data.user.email || res.data.user.emailId,
+          role: res.data.user.role === 'instructor' ? 'teacher' : res.data.user.role,
+          xp: 100,
+          streak: 1,
+          purchasedCourses: [],
+          level: 1,
+          badges: []
+        };
+        setCurrentUser(mappedUser);
+        localStorage.setItem('lms_current_user', JSON.stringify(mappedUser));
+        showNotification(`Welcome back, ${mappedUser.name}! (Connected to Server)`, 'success');
+        return mappedUser;
+      }
+    } catch (e) {
+      console.warn("Backend login failed. Falling back to local database.", e);
+    }
+
     const foundUser = users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === password);
     if (foundUser) {
       if (foundUser.isBanned) {
@@ -248,14 +272,42 @@ export const AppProvider = ({ children }) => {
         return false;
       }
       setCurrentUser(foundUser);
-      showNotification(`Welcome back, ${foundUser.name}!`, 'success');
+      showNotification(`Welcome back, ${foundUser.name}! (Local Sandbox Mode)`, 'success');
       return foundUser;
     }
     showNotification('Invalid email or password.', 'danger');
     return false;
   };
 
-  const register = (name, email, password, role) => {
+  const register = async (name, email, password, role) => {
+    try {
+      const res = await axios.post('http://localhost:5000/user/register', {
+        fullName: name,
+        email,
+        password,
+        role: role === 'teacher' ? 'instructor' : role
+      }, { withCredentials: true });
+      if (res.data && res.data.user) {
+        const mappedUser = {
+          id: res.data.user._id,
+          name: res.data.user.fullName,
+          email: res.data.user.email,
+          role: res.data.user.role === 'instructor' ? 'teacher' : res.data.user.role,
+          xp: 0,
+          streak: 1,
+          purchasedCourses: [],
+          level: 1,
+          badges: []
+        };
+        setCurrentUser(mappedUser);
+        localStorage.setItem('lms_current_user', JSON.stringify(mappedUser));
+        showNotification('Account created successfully on Server!', 'success');
+        return mappedUser;
+      }
+    } catch (e) {
+      console.warn("Backend registration failed. Falling back to local database.", e);
+    }
+
     if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) {
       showNotification('Account with this email already exists.', 'danger');
       return false;
@@ -278,12 +330,18 @@ export const AppProvider = ({ children }) => {
     }
     setUsers(prev => [...prev, newUser]);
     setCurrentUser(newUser);
-    showNotification('Account created successfully!', 'success');
+    showNotification('Account created successfully! (Local Sandbox Mode)', 'success');
     return newUser;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await axios.post('http://localhost:5000/user/logout', {}, { withCredentials: true });
+    } catch (e) {
+      console.warn("Backend logout failed", e);
+    }
     setCurrentUser(null);
+    localStorage.removeItem('lms_current_user');
     showNotification('Logged out successfully.', 'info');
   };
 

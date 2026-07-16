@@ -8,79 +8,97 @@ import {validate} from "../utils/validate.js"
 
 export const register = async(req ,res)=>{
     try {
-        validate(req.body); 
+        const { fullName, firstName, name, email, emailId, password, role } = req.body;
+        
+        const finalEmail = email || emailId;
+        const finalName = fullName || name || firstName;
+        const finalRole = role || 'student';
 
-        const user = await User.findOne({email})
+        if(!finalEmail || !password || !finalName){
+            return res.status(400).json({
+                message: "Please provide all details"
+            });
+        }
+
+        const user = await User.findOne({ email: finalEmail })
         if(user){
             return res.status(401).json({
                 message:"User already exist"
             })
         }
 
-        const {firstName, emailId, password}  = req.body;
-        req.body.password = await bcrypt.hash(password, 10);
-        req.body.role = 'user'
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const newUser = await User.create({
+            fullName: finalName,
+            email: finalEmail,
+            password: hashedPassword,
+            role: finalRole
+        });
 
-        const newUser = await User.create(req.body)
-
-        const token = await jwt.sign({userId:newUser._id, emailId:emailId, role:'user'},process.env.JWT_KEY,{expiresIn: 60*60})
+        const token = await jwt.sign({_id:newUser._id, emailId:finalEmail, role:finalRole},process.env.JWT_KEY,{expiresIn: 60*60})
 
         const reply = {
-        firstName: user.firstName,
-        emailId: user.emailId,
-        _id: user._id,
-        role:user.role,
+            fullName: newUser.fullName,
+            email: newUser.email,
+            _id: newUser._id,
+            role: newUser.role,
         }
     
-        res.cookie('token',token,{maxAge: 60*60*1000});
+        res.cookie('token', token, { maxAge: 60 * 60 * 1000, httpOnly: true });
         res.status(201).json({
-        user:reply,
-        message:"Loggin Successfully"
-    })
-
+            user:reply,
+            message:"LoggedIn Successfully"
+        })
 
     } catch (error) {
         console.log(`error from register backend, ${error}`)
+        res.status(500).json({ success: false, message: error.message });
     }
 }
 
 
 export const login = async(req,res)=>{
     try {
-        const {email, password} = req.body;
-        if(!email || !password){
+        const {email, emailId, password} = req.body;
+        const finalEmail = email || emailId;
+        if(!finalEmail || !password){
             return res.status(401).json({
-                messsage:"Please provide all the details"
+                message:"Please provide all the details"
             })
         }
 
-        const user = await User.findOne({email})
+        const user = await User.findOne({email: finalEmail})
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+
         const isPasswordCorrect = await bcrypt.compare(password, user.password)
 
         if(!isPasswordCorrect){
              return res.status(401).json({
-                message:"Erorr in email or password"
+                message:"Error in email or password"
             })
         }
 
         const reply = {
-            firstName: user.firstName,
-            emailId: user.emailId,
+            fullName: user.fullName,
+            email: user.email,
             _id: user._id,
             role:user.role,
         }
 
-        const token = await jwt.sign({_id:user._id , emailId:emailId, role:user.role},process.env.JWT_KEY,{expiresIn: 60*60})
-        res.cookie("token",token,{maxAge:60*60*1000,httpOnly:true,secure:true,sameSite:"none"
-        })
+        const token = await jwt.sign({_id:user._id , emailId:finalEmail, role:user.role},process.env.JWT_KEY,{expiresIn: 60*60})
+        res.cookie("token", token, { maxAge: 60 * 60 * 1000, httpOnly: true });
         res.status(201).json({
             user:reply,
-            message:"Loggin Successfully"
+            message:"LoggedIn Successfully"
         })
-
 
     } catch (error) {
         console.log(`error from Login backend, ${error}`)
+        res.status(500).json({ success: false, message: error.message });
     }
 }
 
