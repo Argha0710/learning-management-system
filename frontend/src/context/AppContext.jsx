@@ -483,6 +483,54 @@ export const AppProvider = ({ children }) => {
     return [];
   };
 
+  const createArticle = async (articleData) => {
+    try {
+      const res = await API.post('/articles', articleData);
+      if (res.data && res.data.success) {
+        showNotification('Article created successfully!', 'success');
+        await fetchArticles();
+        return res.data.article;
+      }
+    } catch (e) {
+      const errMsg = e.response?.data?.message || 'Failed to create article.';
+      showNotification(errMsg, 'danger');
+    }
+    return null;
+  };
+
+  const deleteArticle = async (articleId) => {
+    try {
+      const res = await API.delete(`/articles/${articleId}`);
+      if (res.data && res.data.success) {
+        showNotification('Article deleted successfully!', 'success');
+        setArticles(prev => prev.filter(a => a._id !== articleId));
+        return true;
+      }
+    } catch (e) {
+      const errMsg = e.response?.data?.message || 'Failed to delete article.';
+      showNotification(errMsg, 'danger');
+    }
+    return false;
+  };
+
+  const deleteAccount = async () => {
+    try {
+      const res = await API.delete('/user/account');
+      if (res.data && res.data.success) {
+        showNotification('Account deleted successfully.', 'info');
+        setCurrentUser(null);
+        localStorage.removeItem('lms_current_user');
+        localStorage.removeItem('lms_token');
+        localStorage.removeItem('token');
+        return true;
+      }
+    } catch (e) {
+      const errMsg = e.response?.data?.message || 'Failed to delete account.';
+      showNotification(errMsg, 'danger');
+    }
+    return false;
+  };
+
   const createCourse = (courseData) => {
     if (!currentUser) return null;
     const newCourse = {
@@ -774,6 +822,9 @@ export const AppProvider = ({ children }) => {
         fetchDoubts,
         fetchMyPracticeSets,
         fetchArticles,
+        createArticle,
+        deleteArticle,
+        deleteAccount,
         forgotPassword,
         resetPassword,
         changePassword

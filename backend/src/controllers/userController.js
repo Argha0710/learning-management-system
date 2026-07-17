@@ -1,6 +1,8 @@
 import User from "../models/userModel.js";
 import Otp from "../models/otpModel.js";
 import ResetToken from "../models/resetTokenModel.js";
+import Enrollment from "../models/enrollmentModel.js";
+import Article from "../models/articleModel.js";
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
@@ -483,6 +485,29 @@ export const changePassword = async (req, res) => {
 
     } catch (error) {
         console.error('changePassword error:', error);
+        return res.status(500).json({ success: false, message: "Internal server error" });
+    }
+};
+
+export const deleteAccount = async (req, res) => {
+    try {
+        const userId = req.user._id;
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        await Enrollment.deleteMany({ student: userId });
+        await Article.deleteMany({ author: userId });
+        await Otp.deleteMany({ email: user.email });
+        await ResetToken.deleteMany({ userId });
+        await User.findByIdAndDelete(userId);
+
+        res.clearCookie("token");
+
+        return res.status(200).json({ success: true, message: "Account deleted successfully" });
+    } catch (error) {
+        console.error('deleteAccount error:', error);
         return res.status(500).json({ success: false, message: "Internal server error" });
     }
 };

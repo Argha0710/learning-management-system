@@ -51,3 +51,58 @@ export const getArticleBySlug = async (req, res) => {
         return res.status(500).json({ success: false, message: "Internal server error" });
     }
 };
+
+export const createArticle = async (req, res) => {
+    try {
+        const { title, content, excerpt, category, tags, coverImage, readTime } = req.body;
+
+        if (!title || !content) {
+            return res.status(400).json({ success: false, message: "Title and content are required" });
+        }
+
+        const slug = title
+            .toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-')
+            .trim() + '-' + Date.now();
+
+        const article = await Article.create({
+            title,
+            slug,
+            content,
+            excerpt: excerpt || content.substring(0, 200),
+            author: req.user._id,
+            category: category || "Backend",
+            tags: tags || [],
+            coverImage: coverImage || "",
+            readTime: readTime || Math.ceil(content.split(/\s+/).length / 200)
+        });
+
+        return res.status(201).json({ success: true, message: "Article created successfully", article });
+    } catch (error) {
+        console.error("createArticle error:", error);
+        return res.status(500).json({ success: false, message: "Internal server error" });
+    }
+};
+
+export const deleteArticle = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const article = await Article.findById(id);
+
+        if (!article) {
+            return res.status(404).json({ success: false, message: "Article not found" });
+        }
+
+        if (article.author.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+            return res.status(403).json({ success: false, message: "Not authorized to delete this article" });
+        }
+
+        await Article.findByIdAndDelete(id);
+        return res.status(200).json({ success: true, message: "Article deleted successfully" });
+    } catch (error) {
+        console.error("deleteArticle error:", error);
+        return res.status(500).json({ success: false, message: "Internal server error" });
+    }
+};

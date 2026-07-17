@@ -5,9 +5,10 @@ import {
 } from 'recharts';
 import { 
   DollarSign, Users, Award, ShieldAlert, CheckCircle2, 
-  TrendingUp, Activity, Ban, Check, RefreshCw, Search
+  TrendingUp, Activity, Ban, Check, RefreshCw, Search, User
 } from 'lucide-react';
 import { getAdminStats, getAllUsers, banUser, getAllCourses, approveCourse, getSystemHealth, getRecentLogs } from '../services/adminApi.js';
+import ProfilePage from './ProfilePage.jsx';
 
 export default function AdminPortal() {
   const { showNotification } = useContext(AppContext);
@@ -152,6 +153,10 @@ export default function AdminPortal() {
             <div className={`sidebar-link ${activeTab === 'logs' ? 'active' : ''}`} onClick={() => setTab('logs')}>
               <Activity size={20} />
               <span className="nav-label">System Logs</span>
+            </div>
+            <div className={`sidebar-link ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
+              <User size={20} />
+              <span className="nav-label">My Profile</span>
             </div>
           </div>
         </div>
@@ -465,6 +470,11 @@ export default function AdminPortal() {
               </>
             )}
           </div>
+        )}
+
+        {/* PROFILE TAB */}
+        {activeTab === 'profile' && (
+          <ProfilePage />
         )}
       </div>
     </div>

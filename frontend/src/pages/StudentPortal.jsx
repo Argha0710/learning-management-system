@@ -23,12 +23,18 @@ export default function StudentPortal() {
     updateProfile,
     fetchAllCourses,
     fetchMyCourses,
+    fetchCourseById,
     buyCourse,
     articles,
-    fetchArticles
+    fetchArticles,
+    deleteAccount,
+    showNotification
   } = useContext(AppContext);
 
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'browse', 'practice', 'classroom', 'articles', 'tasks', 'profile'
+  const [selectedArticle, setSelectedArticle] = useState(null);
+  const [previewCourse, setPreviewCourse] = useState(null);
+  const [previewCourseData, setPreviewCourseData] = useState(null);
   
   // Browsing filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -493,18 +499,65 @@ export default function StudentPortal() {
                     <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase' }}>{course.category}</span>
                     <h3 style={{ fontSize: '1.1rem', fontFamily: 'var(--font-title)' }}>{course.title}</h3>
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1 }}>{course.description.substring(0, 100)}...</p>
-                    <div style={{ display: 'flex', justifySelf: 'flex-end', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
                       <span style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--primary)' }}>${course.price}</span>
-                      {(enrolledCourses.some(c => c.id === course.id) || currentUser.purchasedCourses?.includes(course.id)) ? (
-                        <button className="btn btn-secondary btn-sm" onClick={() => setActiveTab('dashboard')}>Owned</button>
-                      ) : (
-                        <button className="btn btn-primary btn-sm" onClick={() => buyCourse(course.id)}>Enroll</button>
-                      )}
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button className="btn btn-secondary btn-sm" onClick={async () => {
+                          const detailed = await fetchCourseById(course.id);
+                          setPreviewCourseData(detailed);
+                          setPreviewCourse(course);
+                        }}>Preview</button>
+                        {(enrolledCourses.some(c => c.id === course.id) || currentUser.purchasedCourses?.includes(course.id)) ? (
+                          <button className="btn btn-secondary btn-sm" onClick={() => setActiveTab('dashboard')}>Owned</button>
+                        ) : (
+                          <button className="btn btn-primary btn-sm" onClick={() => buyCourse(course.id)}>Enroll</button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
+
+            {/* Course Preview Modal */}
+            {previewCourse && (
+              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }} onClick={() => { setPreviewCourse(null); setPreviewCourseData(null); }}>
+                <div className="glass-panel" style={{ maxWidth: '700px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }} onClick={e => e.stopPropagation()}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h2 style={{ fontSize: '1.5rem', fontFamily: 'var(--font-title)' }}>Course Preview</h2>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { setPreviewCourse(null); setPreviewCourseData(null); }}>Close</button>
+                  </div>
+                  <img src={previewCourse.thumbnailUrl} alt={previewCourse.title} style={{ width: '100%', height: '220px', objectFit: 'cover', borderRadius: '8px' }} />
+                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.75rem', background: 'var(--primary-light)', color: 'var(--primary)', padding: '3px 10px', borderRadius: '10px', fontWeight: 700 }}>{previewCourse.category}</span>
+                    <span style={{ fontSize: '0.75rem', background: 'var(--bg-secondary)', padding: '3px 10px', borderRadius: '10px', color: 'var(--text-muted)' }}>{previewCourse.difficulty}</span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>By {previewCourse.teacherName}</span>
+                  </div>
+                  <p style={{ fontSize: '0.9rem', lineHeight: 1.7, color: 'var(--text-main)' }}>{previewCourse.description}</p>
+                  {previewCourseData?.modules?.length > 0 && (
+                    <div>
+                      <h4 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Course Curriculum ({previewCourseData.modules.length} modules)</h4>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {previewCourseData.modules.map((m, idx) => (
+                          <div key={m.id || idx} style={{ padding: '0.75rem 1rem', background: 'var(--bg-secondary)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Module {idx + 1}: {m.title}</span>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{m.videos?.length || 0} lessons</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                    <span style={{ fontWeight: 800, fontSize: '1.5rem', color: 'var(--primary)' }}>${previewCourse.price}</span>
+                    {(enrolledCourses.some(c => c.id === previewCourse.id) || currentUser.purchasedCourses?.includes(previewCourse.id)) ? (
+                      <button className="btn btn-secondary" onClick={() => { setPreviewCourse(null); setPreviewCourseData(null); setActiveTab('dashboard'); }}>Go to Dashboard</button>
+                    ) : (
+                      <button className="btn btn-primary" onClick={() => { const id = previewCourse.id; setPreviewCourse(null); setPreviewCourseData(null); buyCourse(id); }}>Enroll Now</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -513,7 +566,7 @@ export default function StudentPortal() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             <div>
               <h2 style={{ fontSize: '2rem', fontFamily: 'var(--font-title)' }}>Interactive Practice Arena</h2>
-              <p style={{ color: 'var(--text-muted)' }}>Generate personalized quizzes with simulated AI-driven conceptual grading.</p>
+              <p style={{ color: 'var(--text-muted)' }}>Generate personalized quizzes with instant self-grading. Test your knowledge and track your weak areas.</p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr', gap: '2rem' }}>
@@ -642,7 +695,7 @@ export default function StudentPortal() {
                             {ps.isCompleted ? (
                               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                                 <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--success)' }}>{ps.overallScore}%</span>
-                                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Graded</span>
+                                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Auto-Graded</span>
                               </div>
                             ) : (
                               <span style={{ color: 'var(--warning)', fontSize: '0.85rem' }}>Pending</span>
@@ -661,48 +714,63 @@ export default function StudentPortal() {
         {/* VIEW: TECHNICAL ARTICLES */}
         {activeTab === 'articles' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            <div>
-              <h2 style={{ fontSize: '2rem', fontFamily: 'var(--font-title)' }}>Articles & Deep Dives</h2>
-              <p style={{ color: 'var(--text-muted)' }}>Read specialized walkthroughs written by senior instructors to gain deeper insights.</p>
-            </div>
-
-            {articles.length === 0 ? (
-              <div className="glass-panel" style={{ padding: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center' }}>
-                <FileText size={48} style={{ color: 'var(--primary)' }} />
-                <h3>No Articles Yet</h3>
-                <p style={{ color: 'var(--text-muted)', maxWidth: '400px' }}>
-                  Our instructors are preparing in-depth technical articles. Check back soon for expert content.
-                </p>
+            {selectedArticle ? (
+              <div style={{ maxWidth: '800px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setSelectedArticle(null)}>Back to Articles</button>
+                <div className="glass-panel" style={{ padding: '2rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase', background: 'var(--primary-light)', padding: '3px 10px', borderRadius: '10px' }}>{selectedArticle.category}</span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{selectedArticle.readTime} min read · {new Date(selectedArticle.createdAt).toLocaleDateString()} · {selectedArticle.views} views</span>
+                  </div>
+                  <h1 style={{ fontSize: '1.8rem', fontFamily: 'var(--font-title)', marginBottom: '0.75rem' }}>{selectedArticle.title}</h1>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>By {selectedArticle.author?.fullName || 'Instructor'}</p>
+                  {selectedArticle.coverImage && (
+                    <img src={selectedArticle.coverImage} alt={selectedArticle.title} style={{ width: '100%', maxHeight: '400px', objectFit: 'cover', borderRadius: '8px', marginBottom: '1.5rem' }} />
+                  )}
+                  <div style={{ fontSize: '0.95rem', lineHeight: 1.8, color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{selectedArticle.content}</div>
+                  {selectedArticle.tags && selectedArticle.tags.length > 0 && (
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                      {selectedArticle.tags.map((tag, idx) => (
+                        <span key={idx} style={{ fontSize: '0.7rem', background: 'var(--bg-secondary)', padding: '3px 8px', borderRadius: '8px', color: 'var(--text-muted)' }}>#{tag}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
-                {articles.map(article => (
-                  <div key={article._id} className="glass-panel" style={{ display: 'flex', flexDirection: 'column', borderRadius: '12px', overflow: 'hidden', cursor: 'pointer' }}>
-                    {article.coverImage && (
-                      <img src={article.coverImage} alt={article.title} style={{ height: '160px', width: '100%', objectFit: 'cover' }} />
-                    )}
-                    <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase', background: 'var(--primary-light)', padding: '2px 8px', borderRadius: '10px' }}>{article.category}</span>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{article.readTime} min read</span>
-                      </div>
-                      <h3 style={{ fontSize: '1.1rem', fontFamily: 'var(--font-title)', margin: 0 }}>{article.title}</h3>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, margin: 0 }}>{article.excerpt || article.content.substring(0, 150)}...</p>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: 'auto' }}>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>By {article.author?.fullName || 'Instructor'}</span>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{new Date(article.createdAt).toLocaleDateString()}</span>
-                      </div>
-                      {article.tags && article.tags.length > 0 && (
-                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
-                          {article.tags.slice(0, 3).map((tag, idx) => (
-                            <span key={idx} style={{ fontSize: '0.65rem', background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '8px', color: 'var(--text-muted)' }}>#{tag}</span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+              <>
+                <div>
+                  <h2 style={{ fontSize: '2rem', fontFamily: 'var(--font-title)' }}>Articles & Deep Dives</h2>
+                  <p style={{ color: 'var(--text-muted)' }}>Read specialized walkthroughs written by senior instructors to gain deeper insights.</p>
+                </div>
+                {articles.length === 0 ? (
+                  <div className="glass-panel" style={{ padding: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center' }}>
+                    <FileText size={48} style={{ color: 'var(--primary)' }} />
+                    <h3>No Articles Yet</h3>
+                    <p style={{ color: 'var(--text-muted)', maxWidth: '400px' }}>Our instructors are preparing in-depth technical articles. Check back soon for expert content.</p>
                   </div>
-                ))}
-              </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
+                    {articles.map(article => (
+                      <div key={article._id} className="glass-panel" style={{ display: 'flex', flexDirection: 'column', borderRadius: '12px', overflow: 'hidden', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }} onClick={() => setSelectedArticle(article)} onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.15)'; }} onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = 'none'; }}>
+                        {article.coverImage && <img src={article.coverImage} alt={article.title} style={{ height: '160px', width: '100%', objectFit: 'cover' }} />}
+                        <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase', background: 'var(--primary-light)', padding: '2px 8px', borderRadius: '10px' }}>{article.category}</span>
+                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{article.readTime} min read</span>
+                          </div>
+                          <h3 style={{ fontSize: '1.1rem', fontFamily: 'var(--font-title)', margin: 0 }}>{article.title}</h3>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', flex: 1, margin: 0 }}>{article.excerpt || article.content.substring(0, 150)}...</p>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: 'auto' }}>
+                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>By {article.author?.fullName || 'Instructor'}</span>
+                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{new Date(article.createdAt).toLocaleDateString()}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -841,6 +909,21 @@ export default function StudentPortal() {
                   <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Save Details Settings</button>
                 </form>
               </div>
+            </div>
+
+            <div className="glass-panel" style={{ padding: '1.5rem', background: 'var(--bg-card)', border: '1px solid rgba(239,68,68,0.3)' }}>
+              <h4 style={{ fontSize: '1rem', marginBottom: '0.75rem', color: 'var(--danger, #ef4444)' }}>Danger Zone</h4>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>Permanently delete your account and all associated data. This action cannot be undone.</p>
+              <button
+                className="btn btn-sm"
+                style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}
+                onClick={async () => {
+                  if (window.confirm('Are you sure you want to delete your account? This cannot be undone.')) {
+                    const success = await deleteAccount();
+                    if (success) window.location.href = '/';
+                  }
+                }}
+              >Delete My Account</button>
             </div>
           </div>
         )}

@@ -1,12 +1,14 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, PlusCircle, BookOpen } from "lucide-react";
+import { LayoutDashboard, PlusCircle, BookOpen, FileText, User } from "lucide-react";
 
 export const InstructorSidebar = () => {
   const links = [
     { to: "/instructor/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { to: "/instructor/course-creator", label: "Course Creator", icon: PlusCircle },
     { to: "/instructor/my-courses", label: "My Courses", icon: BookOpen },
+    { to: "/instructor/articles", label: "Articles", icon: FileText },
+    { to: "/instructor/profile", label: "My Profile", icon: User },
   ];
 
   return (

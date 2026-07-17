@@ -1,6 +1,6 @@
 import express from "express";
 import multer from "multer";
-import { getUser, login, logout, register, updateProfile, sendOtp, forgotPassword, resetPassword, changePassword } from "../controllers/userController.js";
+import { getUser, login, logout, register, updateProfile, sendOtp, forgotPassword, resetPassword, changePassword, deleteAccount } from "../controllers/userController.js";
 import { authenticate } from "../middleware/authMiddleware.js";
 import {
     registerValidationRules,
@@ -43,5 +43,6 @@ userRoute.patch('/updateProfile', authenticate, upload.single("profilePhoto"), u
 userRoute.post('/forgot-password', forgotPassword);
 userRoute.post('/reset-password', resetPassword);
 userRoute.post('/change-password', authenticate, changePassword);
+userRoute.delete('/account', authenticate, deleteAccount);
 
 export default userRoute;

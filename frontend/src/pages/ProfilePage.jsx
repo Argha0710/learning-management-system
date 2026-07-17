@@ -1,9 +1,9 @@
 import React, { useContext, useState } from 'react';
 import { AppContext } from '../context/AppContext.jsx';
-import { Award, Sparkles, User, Key, FileText, Landmark } from 'lucide-react';
+import { Award, Sparkles, User, Key, FileText, Landmark, Trash2 } from 'lucide-react';
 
 export default function ProfilePage({ navigateTo }) {
-  const { currentUser, updateProfile, changePassword, progress, courses } = useContext(AppContext);
+  const { currentUser, updateProfile, changePassword, deleteAccount, progress, courses } = useContext(AppContext);
 
   const [name, setName] = useState(currentUser?.fullName || currentUser?.name || '');
   const [email, setEmail] = useState(currentUser?.email || '');
@@ -255,6 +255,23 @@ export default function ProfilePage({ navigateTo }) {
               </div>
             </div>
           )}
+
+          <div className="glass-panel" style={{ padding: '1.5rem', background: 'var(--bg-card)', border: '1px solid rgba(239,68,68,0.3)' }}>
+            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', marginBottom: '0.75rem', color: 'var(--danger, #ef4444)' }}>
+              <Trash2 size={18} /> Danger Zone
+            </h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>Permanently delete your account and all associated data. This action cannot be undone.</p>
+            <button
+              className="btn btn-sm"
+              style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}
+              onClick={async () => {
+                if (window.confirm('Are you sure you want to delete your account? This cannot be undone.')) {
+                  const success = await deleteAccount();
+                  if (success) window.location.href = '/';
+                }
+              }}
+            >Delete My Account</button>
+          </div>
 
         </div>
 

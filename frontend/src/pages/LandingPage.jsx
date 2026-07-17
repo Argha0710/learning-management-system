@@ -5,8 +5,11 @@ import { Sparkles, Play, Award, Zap, Trophy, ShieldCheck, Database, Bot, Users }
 export default function LandingPage({ navigateTo, setAuthMode }) {
   const { courses, buyCourse, currentUser } = useContext(AppContext);
 
-  // Show only approved courses on landing page
-  const approvedCourses = courses.filter(c => c.isApproved);
+  // Show only 3 most recent approved courses on landing page
+  const approvedCourses = courses
+    .filter(c => c.isApproved)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .slice(0, 3);
 
   const handleStartLearning = () => {
     if (currentUser) {
