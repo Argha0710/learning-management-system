@@ -10,8 +10,11 @@ import { purchaseConfirmationTemplate, instructorEnrollmentTemplate, enrollmentC
 const getRazorpayInstance = () => {
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keyId || keyId.includes("<your_razorpay_key_id>") || !keySecret || keySecret.includes("<your_razorpay_key_secret>")) {
-        throw new Error("Razorpay keys are not configured.");
+    if (!keyId || !keySecret) {
+        throw new Error("Razorpay keys are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET environment variables.");
+    }
+    if (keyId.includes("<") || keySecret.includes("<")) {
+        throw new Error("Razorpay keys contain placeholder values. Please provide valid keys.");
     }
     return new Razorpay({ key_id: keyId, key_secret: keySecret });
 };
@@ -69,25 +72,12 @@ export const createCheckOutSession = async (req, res) => {
             });
         }
 
-        // Sandbox bypass if Razorpay keys not configured
+        // Verify Razorpay keys are configured
         const razorpayKey = process.env.RAZORPAY_KEY_ID;
-        if (!razorpayKey || razorpayKey.includes("<your_razorpay_key_id>") || razorpayKey.trim() === "") {
-            await Enrollment.findOneAndUpdate(
-                { student: req.user._id, course: courseId },
-                {
-                    student: req.user._id,
-                    course: courseId,
-                    paymentStatus: "paid",
-                    amountPaid: course.amount,
-                    enrolledAt: new Date()
-                },
-                { upsert: true, new: true }
-            );
-
-            return res.status(200).json({
-                success: true,
-                directEnroll: true,
-                message: "Razorpay not configured. Automatically enrolled in Developer Sandbox Mode."
+        if (!razorpayKey || !razorpayKey.startsWith('rzp_')) {
+            return res.status(500).json({ 
+                success: false, 
+                message: "Payment processing is temporarily unavailable. Please try again later." 
             });
         }
 
@@ -127,10 +117,11 @@ export const verifyPayment = async (req, res) => {
             return res.status(400).json({ success: false, message: "Missing payment verification details" });
         }
 
-        // Sandbox bypass: if Razorpay not configured, skip verification
+        // Verify Razorpay key is properly configured in production
         const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET;
-        if (!razorpayKeySecret || razorpayKeySecret.includes("<your_razorpay_key_secret>")) {
-            return res.status(200).json({ success: true, verified: true, sandbox: true });
+        if (!razorpayKeySecret) {
+            console.error("CRITICAL: RAZORPAY_KEY_SECRET not configured - refusing to verify payment");
+            return res.status(500).json({ success: false, message: "Payment verification temporarily unavailable. Please try again later." });
         }
 
         // Verify signature
@@ -141,6 +132,7 @@ export const verifyPayment = async (req, res) => {
             .digest("hex");
 
         if (expectedSignature !== razorpay_signature) {
+            logger.warn(`Payment signature verification failed for order ${razorpay_order_id}`);
             return res.status(400).json({ success: false, message: "Payment verification failed. Invalid signature." });
         }
 

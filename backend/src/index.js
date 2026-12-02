@@ -38,8 +38,7 @@ function sanitizeObj(obj) {
 app.use((req, res, next) => {
     if (req.body) sanitizeObj(req.body);
     if (req.params) sanitizeObj(req.params);
-    // Note: req.query is read-only in Express 5; query params are safe from NoSQL injection
-    // because MongoDB shell operators in URL strings don't execute as objects.
+    if (req.query) sanitizeObj(req.query); // CRITICAL FIX: Sanitize query params too
     next();
 });
 
@@ -55,7 +54,7 @@ app.use(cors({
         if (allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
-        return callback(new Error(`CORS: Origin not allowed`), false);
+        return callback(null, false); // Don't pass Error object
     },
     credentials: true
 }));

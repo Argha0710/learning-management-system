@@ -6,12 +6,27 @@ const API = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token") || localStorage.getItem("lms_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+// Response interceptor for global error handling
+API.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const { status } = error?.response || {};
+
+    if (status === 401 || status === 403) {
+      // Clear any localStorage tokens on auth failure
+      localStorage.removeItem("token");
+      localStorage.removeItem("lms_token");
+      localStorage.removeItem("currentUser");
+      localStorage.removeItem("user");
+
+      // Only redirect to login if not already on login page
+      if (typeof window !== "undefined" && !window.location.pathname.includes("/login")) {
+        window.location.href = "/login";
+      }
+    }
+
+    return Promise.reject(error);
   }
-  return config;
-});
+);
 
 export default API;

@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AppContext } from '../context/AppContext.jsx';
-import { Mail, Lock, User, ShieldCheck, Sparkles, BookOpen, Key, ArrowLeft, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, User, ShieldCheck, Key, ArrowLeft, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialSubView, resetToken: urlResetToken }) {
   const { login, sendOtp, register, showNotification, forgotPassword, resetPassword } = useContext(AppContext);
@@ -92,11 +92,6 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
       setResetToken('');
       setNewPassword('');
     }
-  };
-
-  const handleQuickLogin = async (email, password) => {
-    const res = await login(email, password);
-    if (res) navigateTo('dashboard');
   };
 
   return (
@@ -349,25 +344,11 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
               </button>
             </form>
 
-            {/* Demo Credentials */}
+            {/* Security Notice */}
             <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Sparkles size={14} style={{ color: 'var(--accent-gold)' }} /> Quick Portal Access (Demo):
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Demo credentials may be disabled in production environment.
               </span>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('student@lms.com', 'password123')}>
-                  <span>Student Portal</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--primary)' }}>student@lms.com</span>
-                </button>
-                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('teacher@lms.com', 'password123')}>
-                  <span>Teacher Portal</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--secondary)' }}>teacher@lms.com</span>
-                </button>
-                <button className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px', display: 'flex', justifyContent: 'space-between' }} onClick={() => handleQuickLogin('admin@lms.com', 'password123')}>
-                  <span>Admin Portal</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--accent-purple)' }}>admin@lms.com</span>
-                </button>
-              </div>
             </div>
           </>
         )}

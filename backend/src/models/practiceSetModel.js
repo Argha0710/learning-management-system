@@ -27,8 +27,7 @@ const practiceSetSchema = new mongoose.Schema({
     questions: [{
         questionText: { type: String, required: true },
         options: [String],
-        correctOptionIndex: Number,
-        correctAnswer: String,
+        correctOptionIndex: { type: Number, min: 0, max: 3 },
         explanation: String,
         studentResponse: String,
         isCorrect: Boolean,

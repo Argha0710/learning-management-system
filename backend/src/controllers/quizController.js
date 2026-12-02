@@ -6,6 +6,11 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "meta-llama/llama-3-8b-instruct:free";
 
 export const callOpenRouterFromController = async (systemPrompt, userMessage) => {
+    // Validate API key is configured
+    if (!OPENROUTER_API_KEY || OPENROUTER_API_KEY.startsWith("<") || OPENROUTER_API_KEY.includes("your_openrouter_api_key")) {
+        throw new Error("OpenRouter API key not properly configured");
+    }
+    
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -175,7 +180,15 @@ export const getQuiz = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            quiz
+            quiz: {
+                ...quiz.toObject(),
+                questions: quiz.questions.map(q => {
+                    const qObj = q.toObject();
+                    // Remove correct answers from response
+                    const { correctOption, correctOptionIndex, correctAnswer, ...safeQuestion } = qObj;
+                    return safeQuestion;
+                })
+            }
         });
     } catch (error) {
         console.error("getQuiz error:", error);

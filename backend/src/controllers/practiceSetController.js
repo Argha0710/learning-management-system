@@ -62,7 +62,23 @@ ${type === "Coding" ? `Return ONLY valid JSON:
             overallScore: null
         });
 
-        return res.status(201).json({ success: true, practiceSet });
+        // Prepare safe response - exclude correct answers and evaluation data
+        const safePracticeSet = {
+            ...practiceSet.toObject(),
+            questions: practiceSet.questions.map(q => {
+                const qObj = q.toObject();
+                // Only return question details, not correct answers or AI evaluation
+                if (practiceSet.type === "MCQ") {
+                    return { questionText: qObj.questionText, options: qObj.options };
+                } else if (practiceSet.type === "Theory") {
+                    return { questionText: qObj.questionText };
+                } else {
+                    return { questionText: qObj.questionText };
+                }
+            })
+        };
+
+        return res.status(201).json({ success: true, practiceSet: safePracticeSet });
     } catch (error) {
         console.error("generatePracticeSet error:", error);
         return res.status(500).json({ success: false, message: "Internal server error" });
@@ -127,7 +143,23 @@ export const submitPracticeSet = async (req, res) => {
         practiceSet.overallScore = score;
         await practiceSet.save();
 
-        return res.status(200).json({ success: true, practiceSet });
+        // Prepare safe response - exclude correct answers and evaluation data
+        const safePracticeSet = {
+            ...practiceSet.toObject(),
+            overallScore: score,
+            questions: practiceSet.questions.map(q => {
+                const qObj = q.toObject();
+                if (practiceSet.type === "MCQ") {
+                    return { questionText: qObj.questionText, options: qObj.options };
+                } else if (practiceSet.type === "Theory") {
+                    return { questionText: qObj.questionText };
+                } else {
+                    return { questionText: qObj.questionText };
+                }
+            })
+        };
+
+        return res.status(200).json({ success: true, practiceSet: safePracticeSet });
     } catch (error) {
         console.error("submitPracticeSet error:", error);
         return res.status(500).json({ success: false, message: "Internal server error" });

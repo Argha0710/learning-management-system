@@ -18,8 +18,10 @@ const questionSchema = new mongoose.Schema({
         }
     ],
 
-    correctOption:{
-        type:String,
+    correctOptionIndex:{
+        type: Number,
+        min: 0,
+        max: 3
     },
 
     explanation:{

@@ -18,7 +18,21 @@ jest.unstable_mockModule('../../src/models/lessonModel.js', () => ({
     default: { findById: jest.fn() }
 }));
 jest.unstable_mockModule('razorpay', () => ({
-    default: jest.fn(() => ({}))
+    default: jest.fn(() => ({
+        orders: {
+            create: jest.fn().mockResolvedValue({
+                id: 'order_test123',
+                amount: 2999,
+                currency: 'INR'
+            }),
+            fetch: jest.fn().mockResolvedValue({
+                id: 'order_test123',
+                amount: 2999,
+                currency: 'INR',
+                notes: { courseId: 'c_paid', userId: 's1' }
+            })
+        }
+    }))
 }));
 jest.unstable_mockModule('../../src/utils/sendEmail.js', () => ({
     sendEmail: jest.fn().mockResolvedValue({ success: true }),
@@ -47,8 +61,8 @@ const { default: paymentRouter } = await import('../../src/routes/payment.route.
 
 process.env.JWT_KEY = 'test-enrollment-key';
 process.env.NODE_ENV = 'test';
-process.env.RAZORPAY_KEY_ID = '';
-process.env.RAZORPAY_KEY_SECRET = '';
+process.env.RAZORPAY_KEY_ID = 'rzp_test_valid_key_id';
+process.env.RAZORPAY_KEY_SECRET = 'rzp_test_valid_key_secret';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -125,11 +139,10 @@ describe('Enrollment Flow', () => {
         });
     });
 
-    describe('POST /payment/checkout — paid course (sandbox mode)', () => {
-        it('auto-enrolls when Razorpay key is not configured', async () => {
+    describe('POST /payment/checkout — paid course (valid Razorpay config)', () => {
+        it('creates Razorpay order and returns order details', async () => {
             Course.findById.mockResolvedValue(PAID_COURSE);
             Enrollment.findOne.mockResolvedValue(null);
-            Enrollment.findOneAndUpdate.mockResolvedValue({});
 
             const res = await request(app)
                 .post('/payment/checkout')
@@ -137,13 +150,12 @@ describe('Enrollment Flow', () => {
                 .send({ courseId: 'c_paid' });
 
             expect(res.statusCode).toBe(200);
-            expect(res.body.directEnroll).toBe(true);
-            expect(res.body.message).toMatch(/sandbox/i);
-            expect(Enrollment.findOneAndUpdate).toHaveBeenCalledWith(
-                expect.objectContaining({ student: STUDENT._id, course: 'c_paid' }),
-                expect.objectContaining({ paymentStatus: 'paid', amountPaid: 29.99 }),
-                expect.anything()
-            );
+            expect(res.body.success).toBe(true);
+            expect(res.body.orderId).toBe('order_test123');
+            expect(res.body.amount).toBe(2999);
+            expect(res.body.currency).toBe('INR');
+            expect(res.body.keyId).toBe('rzp_test_valid_key_id');
+            expect(Enrollment.findOneAndUpdate).not.toHaveBeenCalled();
         });
     });
 
