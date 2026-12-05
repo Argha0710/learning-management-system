@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AppContext } from '../context/AppContext.jsx';
-import { Mail, Lock, User, ShieldCheck, Key, ArrowLeft, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, User, ShieldCheck, Key, ArrowLeft, AlertCircle, Eye, EyeOff, BookOpen } from 'lucide-react';
 
 export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialSubView, resetToken: urlResetToken }) {
   const { login, sendOtp, register, showNotification, forgotPassword, resetPassword } = useContext(AppContext);
@@ -45,8 +45,14 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
       if (res) navigateTo('dashboard');
     } else {
       const sent = await sendOtp(formData.email);
-      if (sent) {
+      if (sent?.success) {
         setRegisteredEmail(formData.email);
+        if (sent.devOtp) {
+          setOtpCode(sent.devOtp);
+          showNotification(`Dev mode: OTP auto-filled (${sent.devOtp})`, 'info');
+        } else {
+          setOtpCode('');
+        }
         setSubView('otp');
         setCooldown(60);
       }
@@ -69,7 +75,13 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
   const handleResendOtp = async () => {
     if (cooldown > 0) return;
     const sent = await sendOtp(formData.email);
-    if (sent) setCooldown(60);
+    if (sent?.success) {
+      if (sent.devOtp) {
+        setOtpCode(sent.devOtp);
+        showNotification(`Dev mode: OTP auto-filled (${sent.devOtp})`, 'info');
+      }
+      setCooldown(60);
+    }
   };
 
   const handleForgotPassword = async (e) => {
@@ -327,6 +339,11 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </span>
                 </div>
+                {authMode === 'register' && (
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '6px', display: 'block' }}>
+                    Use 8+ characters with uppercase, lowercase, number, and symbol.
+                  </span>
+                )}
               </div>
 
               {authMode === 'register' && (
@@ -344,12 +361,46 @@ export default function AuthPortal({ navigateTo, authMode, setAuthMode, initialS
               </button>
             </form>
 
-            {/* Security Notice */}
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                Demo credentials may be disabled in production environment.
-              </span>
-            </div>
+            {/* Quick demo access */}
+            {authMode === 'login' && (
+              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Quick demo access
+                </span>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+                  {[
+                    { label: 'Student', email: 'student@lms.com', password: 'password123', color: 'var(--primary)' },
+                    { label: 'Teacher', email: 'teacher@lms.com', password: 'password123', color: 'var(--secondary)' },
+                    { label: 'Admin', email: 'admin@lms.com', password: 'password123', color: 'var(--accent-purple)' },
+                  ].map((demo) => (
+                    <button
+                      key={demo.label}
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setAuthMode('login');
+                        setSubView('form');
+                        setFormData((prev) => ({ ...prev, email: demo.email, password: demo.password }));
+                      }}
+                      style={{
+                        padding: '10px 8px',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        borderColor: demo.color,
+                        color: demo.color,
+                        background: 'transparent',
+                      }}
+                      title={`${demo.email} / ${demo.password}`}
+                    >
+                      {demo.label}
+                    </button>
+                  ))}
+                </div>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  Fills demo credentials (password: <code style={{ fontFamily: 'var(--font-mono)' }}>password123</code>). For local/demo use only.
+                </span>
+              </div>
+            )}
           </>
         )}
 

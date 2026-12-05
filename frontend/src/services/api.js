@@ -11,17 +11,27 @@ API.interceptors.response.use(
   (response) => response,
   async (error) => {
     const { status } = error?.response || {};
+    const url = error?.config?.url || "";
 
-    if (status === 401 || status === 403) {
-      // Clear any localStorage tokens on auth failure
+    // Don't hijack auth form submissions — let the calling code show the error.
+    const isAuthAttempt =
+      url.includes("/user/login") ||
+      url.includes("/user/register") ||
+      url.includes("/user/send-otp") ||
+      url.includes("/user/forgot-password") ||
+      url.includes("/user/reset-password");
+
+    if ((status === 401 || status === 403) && !isAuthAttempt) {
+      // Clear local auth state used by this app
       localStorage.removeItem("token");
       localStorage.removeItem("lms_token");
+      localStorage.removeItem("lms_current_user");
       localStorage.removeItem("currentUser");
       localStorage.removeItem("user");
 
-      // Only redirect to login if not already on login page
-      if (typeof window !== "undefined" && !window.location.pathname.includes("/login")) {
-        window.location.href = "/login";
+      // This SPA uses internal view state (no /login route). Send user to home.
+      if (typeof window !== "undefined" && window.location.pathname !== "/") {
+        window.location.href = "/";
       }
     }
 

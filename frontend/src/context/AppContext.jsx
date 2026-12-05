@@ -60,11 +60,10 @@ export const AppProvider = ({ children }) => {
         return mappedUser;
       }
     } catch (e) {
-      console.warn("Backend login failed.", e);
+      const errMsg = e.response?.data?.message || 'Invalid email or password.';
+      showNotification(errMsg, 'danger');
+      return false;
     }
-
-    showNotification('Invalid email or password.', 'danger');
-    return false;
   };
 
   const sendOtp = async (email) => {
@@ -72,12 +71,12 @@ export const AppProvider = ({ children }) => {
       const res = await API.post('/user/send-otp', { email });
       if (res.data && res.data.success) {
         showNotification(res.data.message || 'Verification code sent to your email successfully!', 'success');
-        return true;
+        return { success: true, devOtp: res.data.devOtp };
       }
     } catch (e) {
       const errMsg = e.response?.data?.message || e.message || "Failed to send verification code.";
       showNotification(errMsg, 'danger');
-      return false;
+      return { success: false };
     }
   };
 

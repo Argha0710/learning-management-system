@@ -81,9 +81,18 @@ export const sendOtp = async (req, res) => {
 
         // Send OTP Email
         const emailContent = otpEmailTemplate(otpCode, 10);
-        const emailResult = await sendEmail(finalEmail, "AetherLMS — Verification Code", emailContent);
+        const emailResult = await sendEmail(finalEmail, "AetherLMS - Verification Code", emailContent);
 
         if (!emailResult.success) {
+            // Dev/demo fallback: don't block registration when SMTP isn't configured
+            if (process.env.NODE_ENV !== 'production') {
+                console.warn(`[DEV OTP] Email send failed for ${finalEmail}. OTP: ${otpCode}`);
+                return res.status(200).json({
+                    success: true,
+                    message: "Email delivery unavailable in dev. Use the verification code shown in the backend server logs.",
+                    ...(process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {})
+                });
+            }
             return res.status(500).json({
                 success: false,
                 message: "Failed to send verification email"
@@ -191,11 +200,14 @@ export const login = async (req, res) => {
             });
         }
 
-        const user = await User.findOne({ email: finalEmail });
-        if (!user) {
+        const userQuery = User.findOne({ email: finalEmail });
+        const user = typeof userQuery?.select === 'function'
+            ? await userQuery.select('+password')
+            : await userQuery;
+        if (!user || !user.password) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password"    // Generic message — don't reveal if email exists
+                message: "Invalid email or password"    // Generic message - don't reveal if email exists
             });
         }
 
@@ -461,8 +473,11 @@ export const changePassword = async (req, res) => {
             return res.status(400).json({ success: false, message: "New password must be at least 6 characters" });
         }
 
-        const user = await User.findById(userId);
-        if (!user) {
+        const userQuery = User.findById(userId);
+        const user = typeof userQuery?.select === 'function'
+            ? await userQuery.select('+password')
+            : await userQuery;
+        if (!user || !user.password) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
